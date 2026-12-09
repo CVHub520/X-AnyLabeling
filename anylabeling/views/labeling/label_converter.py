@@ -102,6 +102,28 @@ def rle_to_polygons(rle: Dict[str, Any]) -> List[List[float]]:
     return polygons
 
 
+def _box_to_points(xmin, ymin, xmax, ymax):
+    """Return the 4 corners of a box, clockwise from the top level left"""
+    return [
+        [xmin, ymin],
+        [xmax, ymin],
+        [xmax, ymax],
+        [xmin, ymax],
+    ]
+
+
+def _ensure_four_points(points):
+    """Conver an old 2-point rectangle to 4 points, with a warning."""
+    if len(points) == 2:
+        logger.warning(
+            "UserWarning: Diagonal vertex mode is deprecated in X-AnyLabeling release v2.2.0 or later.\n"
+            "Please update your code to accommodate the new four-point mode."
+        )
+        points = rectangle_from_diagonal(points)
+
+    return points
+
+
 class PoseGroupError(ValueError):
     pass
 
@@ -645,12 +667,7 @@ class LabelConverter:
             ymin = int((cy - nh / 2) * img_h)
             xmax = int((cx + nw / 2) * img_w)
             ymax = int((cy + nh / 2) * img_h)
-            points = [
-                [xmin, ymin],
-                [xmax, ymin],
-                [xmax, ymax],
-                [xmin, ymax],
-            ]
+            points = _box_to_points(xmin, ymin, xmax, ymax)
             shape = {
                 "label": label,
                 "shape_type": "rectangle",
@@ -712,12 +729,7 @@ class LabelConverter:
                 ymin = (cy - nh / 2) * img_h
                 xmax = (cx + nw / 2) * img_w
                 ymax = (cy + nh / 2) * img_h
-                points = [
-                    [xmin, ymin],
-                    [xmax, ymin],
-                    [xmax, ymax],
-                    [xmin, ymax],
-                ]
+                points = _box_to_points(xmin, ymin, xmax, ymax)
             elif mode == "seg":
                 shape_type = "polygon"
                 points, masks = [], line[1:]
@@ -802,12 +814,7 @@ class LabelConverter:
                     ymin = get_coordinate(obj, "bndbox/ymin")
                     xmax = get_coordinate(obj, "bndbox/xmax")
                     ymax = get_coordinate(obj, "bndbox/ymax")
-                    points = [
-                        [xmin, ymin],
-                        [xmax, ymin],
-                        [xmax, ymax],
-                        [xmin, ymax],
-                    ]
+                    points = _box_to_points(xmin, ymin, xmax, ymax)
                     shape_type = "rectangle"
                 else:
                     raise ValueError(f"missing geometry for mode {mode!r}")
@@ -875,12 +882,7 @@ class LabelConverter:
                 height = bbox[3]
                 xmax = xmin + width
                 ymax = ymin + height
-                points = [
-                    [xmin, ymin],
-                    [xmax, ymin],
-                    [xmax, ymax],
-                    [xmin, ymax],
-                ]
+                points = _box_to_points(xmin, ymin, xmax, ymax)
                 shape = {
                     "label": label,
                     "shape_type": shape_type,
@@ -975,12 +977,7 @@ class LabelConverter:
                 height = bbox[3]
                 xmax = xmin + width
                 ymax = ymin + height
-                points = [
-                    [xmin, ymin],
-                    [xmax, ymin],
-                    [xmax, ymax],
-                    [xmin, ymax],
-                ]
+                points = _box_to_points(xmin, ymin, xmax, ymax)
                 shape = {
                     "label": label,
                     "shape_type": shape_type,
@@ -1125,12 +1122,7 @@ class LabelConverter:
             shapes = []
             for d in data:
                 label, xmin, ymin, xmax, ymax, group_id = d
-                points = [
-                    [xmin, ymin],
-                    [xmax, ymin],
-                    [xmax, ymax],
-                    [xmin, ymax],
-                ]
+                points = _box_to_points(xmin, ymin, xmax, ymax)
                 shape = {
                     "label": label,
                     "description": None,
@@ -1166,12 +1158,7 @@ class LabelConverter:
             shapes = []
             for instances in data["detection"]["instances"]:
                 xmin, ymin, xmax, ymax = instances["bbox"]
-                points = [
-                    [xmin, ymin],
-                    [xmax, ymin],
-                    [xmax, ymax],
-                    [xmin, ymax],
-                ]
+                points = _box_to_points(xmin, ymin, xmax, ymax)
                 shape = {
                     "label": instances["category"],
                     "description": None,
@@ -1228,12 +1215,7 @@ class LabelConverter:
 
         for label, score, bbox in filtered:
             xmin, ymin, xmax, ymax = bbox
-            points = [
-                [xmin, ymin],
-                [xmax, ymin],
-                [xmax, ymax],
-                [xmin, ymax],
-            ]
+            points = _box_to_points(xmin, ymin, xmax, ymax)
             shape_type = "rectangle"
             shape = {
                 "label": label,
@@ -1303,7 +1285,7 @@ class LabelConverter:
         for bbox in bbox_data:
             label = bbox["label"]
             xmin, ymin, xmax, ymax = bbox["bbox_2d"]
-            points = [[xmin, ymin], [xmax, ymin], [xmax, ymax], [xmin, ymax]]
+            points = _box_to_points(xmin, ymin, xmax, ymax)
             shape = {
                 "label": label,
                 "points": points,
@@ -1350,12 +1332,7 @@ class LabelConverter:
                     points = self.clamp_points(
                         shape["points"], image_width, image_height
                     )
-                    if len(points) == 2:
-                        logger.warning(
-                            "UserWarning: Diagonal vertex mode is deprecated in X-AnyLabeling release v2.2.0 or later.\n"
-                            "Please update your code to accommodate the new four-point mode."
-                        )
-                        points = rectangle_from_diagonal(points)
+                    points = _ensure_four_points(points)
 
                     if label not in self.classes:
                         continue
@@ -1583,12 +1560,7 @@ class LabelConverter:
                 "polygon",
             ]:
                 is_emtpy_file = False
-                if len(points) == 2:
-                    logger.warning(
-                        "UserWarning: Diagonal vertex mode is deprecated in X-AnyLabeling release v2.2.0 or later.\n"
-                        "Please update your code to accommodate the new four-point mode."
-                    )
-                    points = rectangle_from_diagonal(points)
+                points = _ensure_four_points(points)
                 xmin, ymin, xmax, ymax = self.calculate_bounding_box(points)
                 bndbox = ET.SubElement(object_elem, "bndbox")
                 ET.SubElement(bndbox, "xmin").text = str(int(xmin))
@@ -1727,12 +1699,7 @@ class LabelConverter:
                     if shape_type != "rectangle":
                         continue
 
-                    if len(points) == 2:
-                        logger.warning(
-                            "UserWarning: Diagonal vertex mode is deprecated in X-AnyLabeling release v2.2.0 or later.\n"
-                            "Please update your code to accommodate the new four-point mode."
-                        )
-                        points = rectangle_from_diagonal(points)
+                    points = _ensure_four_points(points)
 
                     x_min = min(points[0][0], points[2][0])
                     y_min = min(points[0][1], points[2][1])
@@ -1789,12 +1756,7 @@ class LabelConverter:
                     if box_label not in self.classes:
                         continue
                     class_id = self.classes.index(box_label)
-                    if len(points) == 2:
-                        logger.warning(
-                            "UserWarning: Diagonal vertex mode is deprecated in X-AnyLabeling release v2.2.0 or later.\n"
-                            "Please update your code to accommodate the new four-point mode."
-                        )
-                        points = rectangle_from_diagonal(points)
+                    points = _ensure_four_points(points)
                     x_min = min(points[0][0], points[2][0])
                     y_min = min(points[0][1], points[2][1])
                     x_max = max(points[0][0], points[2][0])
@@ -2092,12 +2054,7 @@ class LabelConverter:
                 points = self.clamp_points(
                     shape["points"], im_widht, im_height
                 )
-                if len(points) == 2:
-                    logger.warning(
-                        "UserWarning: Diagonal vertex mode is deprecated in X-AnyLabeling release v2.2.0 or later.\n"
-                        "Please update your code to accommodate the new four-point mode."
-                    )
-                    points = rectangle_from_diagonal(points)
+                points = _ensure_four_points(points)
                 xmin = int(points[0][0])
                 ymin = int(points[0][1])
                 xmax = int(points[2][0])
