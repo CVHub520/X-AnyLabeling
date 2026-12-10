@@ -1,5 +1,6 @@
 import numpy as np
 import pytest
+from PIL import Image
 
 from anylabeling.services.auto_labeling.rfdetr import RFDETR
 from tools.onnx_exporter.export_rfdetr_onnx import (
@@ -83,3 +84,14 @@ def test_postprocess_topk(num_select, conf_threshold, backend, with_masks):
         )
     else:
         assert masks is None
+
+
+@pytest.mark.parametrize("mode", ["RGB", "L"])
+def test_preprocess_non_square_input(mode):
+    model = RFDETR.__new__(RFDETR)
+    model.input_shape = (736, 416)  # (height, width) from the ONNX input
+    image = Image.new(mode, (640, 480))
+
+    blob = model.preprocess(image)
+
+    assert blob.shape == (1, 3, 736, 416)
