@@ -2807,7 +2807,10 @@ class Canvas(
         shape.highlight_clear()
         self.h_shape = shape
         self.prev_h_vertex = None
-        self.moving_shape = True  # Save changes
+        self.moving_shape = True
+        # Record the edit now: the Backspace/menu path has no mouse release
+        # that would call store_moving_shape() and mark the file dirty.
+        self.store_moving_shape()
 
     def on_auto_decode_timeout(self):
         """Handle auto decode timeout"""
@@ -3584,7 +3587,6 @@ class Canvas(
                             self.prev_h_shape = shape
                             self.prev_h_vertex = index
                             self.remove_selected_point()
-                            self.store_moving_shape()
                             self.un_highlight()
                             self.prev_h_vertex = None
                             self.is_move_editing = False
