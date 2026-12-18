@@ -139,6 +139,43 @@ def _show_yolo_export_error(parent, image_file, error):
         parent.load_file(image_file)
 
 
+def _prepare_export_directory(parent, save_path):
+    def tr(text):
+        return QCoreApplication.translate("LabelingWidget", text)
+
+    if not save_path:
+        return False
+
+    path = pathlib.Path(save_path)
+    try:
+        path.mkdir(parents=True, exist_ok=True)
+        if not any(path.iterdir()):
+            return True
+    except OSError as error:
+        QtWidgets.QMessageBox.warning(parent, tr("Export Failed"), str(error))
+        return False
+
+    box = QtWidgets.QMessageBox(parent)
+    box.setIcon(QtWidgets.QMessageBox.Icon.Warning)
+    box.setWindowTitle(tr("Output directory is not empty"))
+    box.setTextFormat(Qt.TextFormat.PlainText)
+    box.setText(str(path.absolute()))
+    box.setInformativeText(
+        tr(
+            "Continuing may overwrite files with the same name. "
+            "Other files will be preserved."
+        )
+    )
+    role = QtWidgets.QMessageBox.ButtonRole
+    proceed = box.addButton(tr("Continue export"), role.AcceptRole)
+    cancel = box.addButton(tr("Cancel"), role.RejectRole)
+    box.setDefaultButton(cancel)
+    box.setEscapeButton(cancel)
+    box.setStyleSheet(get_msg_box_style())
+    box.exec()
+    return box.clickedButton() == proceed
+
+
 def _get_yolo_source_root(filename, last_open_dir):
     source_root = osp.dirname(osp.abspath(filename))
     if not last_open_dir:
@@ -452,52 +489,8 @@ def export_yolo_annotation(self, mode):
             if response == QtWidgets.QMessageBox.StandardButton.No:
                 obb_boundary_policy = "skip"
 
-    if osp.exists(save_path):
-        msg_box = QtWidgets.QMessageBox(self)
-        msg_box.setIcon(QtWidgets.QMessageBox.Icon.Warning)
-        msg_box.setWindowTitle(
-            QCoreApplication.translate(
-                "LabelingWidget", "Output Directory Exists!"
-            )
-        )
-        msg_box.setText(
-            QCoreApplication.translate(
-                "LabelingWidget",
-                "Directory already exists. Choose an action:",
-            )
-        )
-        msg_box.setInformativeText(
-            QCoreApplication.translate(
-                "LabelingWidget",
-                "• Yes    - Merge with existing files\n"
-                "• No     - Delete existing directory\n"
-                "• Cancel - Abort export",
-            )
-        )
-
-        msg_box.addButton(
-            QCoreApplication.translate("LabelingWidget", "Yes"),
-            QtWidgets.QMessageBox.ButtonRole.YesRole,
-        )
-        no_button = msg_box.addButton(
-            QCoreApplication.translate("LabelingWidget", "No"),
-            QtWidgets.QMessageBox.ButtonRole.NoRole,
-        )
-        cancel_button = msg_box.addButton(
-            QCoreApplication.translate("LabelingWidget", "Cancel"),
-            QtWidgets.QMessageBox.ButtonRole.RejectRole,
-        )
-        msg_box.setStyleSheet(get_msg_box_style())
-        msg_box.exec()
-
-        clicked_button = msg_box.clickedButton()
-        if clicked_button == no_button:
-            shutil.rmtree(save_path)
-            os.makedirs(save_path)
-        elif clicked_button == cancel_button:
-            return
-    else:
-        os.makedirs(save_path)
+    if not _prepare_export_directory(self, save_path):
+        return
 
     progress_dialog = QProgressDialog(
         QCoreApplication.translate("LabelingWidget", "Exporting..."),
@@ -654,39 +647,8 @@ def export_voc_annotation(self, mode):
     )
     save_path = path_edit.text()
 
-    if osp.exists(save_path):
-        msg_box = QtWidgets.QMessageBox(self)
-        msg_box.setIcon(QtWidgets.QMessageBox.Icon.Warning)
-        msg_box.setWindowTitle(self.tr("Output Directory Exists!"))
-        msg_box.setText(self.tr("Directory already exists. Choose an action:"))
-        msg_box.setInformativeText(
-            self.tr(
-                "• Yes    - Merge with existing files\n"
-                "• No     - Delete existing directory\n"
-                "• Cancel - Abort export"
-            )
-        )
-
-        msg_box.addButton(
-            self.tr("Yes"), QtWidgets.QMessageBox.ButtonRole.YesRole
-        )
-        no_button = msg_box.addButton(
-            self.tr("No"), QtWidgets.QMessageBox.ButtonRole.NoRole
-        )
-        cancel_button = msg_box.addButton(
-            self.tr("Cancel"), QtWidgets.QMessageBox.ButtonRole.RejectRole
-        )
-        msg_box.setStyleSheet(get_msg_box_style())
-        msg_box.exec()
-
-        clicked_button = msg_box.clickedButton()
-        if clicked_button == no_button:
-            shutil.rmtree(save_path)
-            os.makedirs(save_path)
-        elif clicked_button == cancel_button:
-            return
-    else:
-        os.makedirs(save_path)
+    if not _prepare_export_directory(self, save_path):
+        return
 
     converter = LabelConverter()
 
@@ -867,35 +829,8 @@ def export_coco_annotation(self, mode):
         return
 
     save_path = path_edit.text()
-    if osp.exists(save_path):
-        msg_box = QtWidgets.QMessageBox(self)
-        msg_box.setIcon(QtWidgets.QMessageBox.Icon.Warning)
-        msg_box.setWindowTitle(self.tr("Output Directory Exists!"))
-        msg_box.setText(self.tr("Directory already exists. Choose an action:"))
-        msg_box.setInformativeText(
-            self.tr(
-                "• Overwrite - Overwrite existing directory\n"
-                "• Cancel - Abort export"
-            )
-        )
-
-        msg_box.addButton(
-            self.tr("Overwrite"), QtWidgets.QMessageBox.ButtonRole.YesRole
-        )
-        cancel_button = msg_box.addButton(
-            self.tr("Cancel"), QtWidgets.QMessageBox.ButtonRole.RejectRole
-        )
-        msg_box.setStyleSheet(get_msg_box_style())
-        msg_box.exec()
-
-        clicked_button = msg_box.clickedButton()
-        if clicked_button == cancel_button:
-            return
-        else:
-            shutil.rmtree(save_path)
-            os.makedirs(save_path)
-    else:
-        os.makedirs(save_path)
+    if not _prepare_export_directory(self, save_path):
+        return
 
     image_list = self.image_list if self.image_list else [self.filename]
     progress_dialog = QProgressDialog(
@@ -1027,39 +962,8 @@ def export_dota_annotation(self):
 
     save_path = path_edit.text()
 
-    if osp.exists(save_path):
-        msg_box = QtWidgets.QMessageBox(self)
-        msg_box.setIcon(QtWidgets.QMessageBox.Icon.Warning)
-        msg_box.setWindowTitle(self.tr("Output Directory Exists!"))
-        msg_box.setText(self.tr("Directory already exists. Choose an action:"))
-        msg_box.setInformativeText(
-            self.tr(
-                "• Yes    - Merge with existing files\n"
-                "• No     - Delete existing directory\n"
-                "• Cancel - Abort export"
-            )
-        )
-
-        msg_box.addButton(
-            self.tr("Yes"), QtWidgets.QMessageBox.ButtonRole.YesRole
-        )
-        no_button = msg_box.addButton(
-            self.tr("No"), QtWidgets.QMessageBox.ButtonRole.NoRole
-        )
-        cancel_button = msg_box.addButton(
-            self.tr("Cancel"), QtWidgets.QMessageBox.ButtonRole.RejectRole
-        )
-        msg_box.setStyleSheet(get_msg_box_style())
-        msg_box.exec()
-
-        clicked_button = msg_box.clickedButton()
-        if clicked_button == no_button:
-            shutil.rmtree(save_path)
-            os.makedirs(save_path)
-        elif clicked_button == cancel_button:
-            return
-    else:
-        os.makedirs(save_path)
+    if not _prepare_export_directory(self, save_path):
+        return
 
     converter = LabelConverter(classes_file=self.classes_file)
 
@@ -1261,35 +1165,8 @@ def export_mask_annotation(self):
     save_path = path_edit.text()
     include_null_images = include_null_images_checkbox.isChecked()
     only_checked_images = only_checked_images_checkbox.isChecked()
-    if osp.exists(save_path):
-        msg_box = QtWidgets.QMessageBox(self)
-        msg_box.setIcon(QtWidgets.QMessageBox.Icon.Warning)
-        msg_box.setWindowTitle(self.tr("Output Directory Exists!"))
-        msg_box.setText(self.tr("Directory already exists. Choose an action:"))
-        msg_box.setInformativeText(
-            self.tr(
-                "• Overwrite - Overwrite existing directory\n"
-                "• Cancel - Abort export"
-            )
-        )
-
-        msg_box.addButton(
-            self.tr("Overwrite"), QtWidgets.QMessageBox.ButtonRole.YesRole
-        )
-        cancel_button = msg_box.addButton(
-            self.tr("Cancel"), QtWidgets.QMessageBox.ButtonRole.RejectRole
-        )
-        msg_box.setStyleSheet(get_msg_box_style())
-        msg_box.exec()
-
-        clicked_button = msg_box.clickedButton()
-        if clicked_button == cancel_button:
-            return
-        else:
-            shutil.rmtree(save_path)
-            os.makedirs(save_path)
-    else:
-        os.makedirs(save_path)
+    if not _prepare_export_directory(self, save_path):
+        return
 
     converter = LabelConverter()
     image_list = self.image_list if self.image_list else [self.filename]
@@ -1428,35 +1305,8 @@ def export_mot_annotation(self, mode):
         return
 
     save_path = path_edit.text()
-    if osp.exists(save_path):
-        msg_box = QtWidgets.QMessageBox(self)
-        msg_box.setIcon(QtWidgets.QMessageBox.Icon.Warning)
-        msg_box.setWindowTitle(self.tr("Output Directory Exists!"))
-        msg_box.setText(self.tr("Directory already exists. Choose an action:"))
-        msg_box.setInformativeText(
-            self.tr(
-                "• Overwrite - Overwrite existing directory\n"
-                "• Cancel - Abort export"
-            )
-        )
-
-        msg_box.addButton(
-            self.tr("Overwrite"), QtWidgets.QMessageBox.ButtonRole.YesRole
-        )
-        cancel_button = msg_box.addButton(
-            self.tr("Cancel"), QtWidgets.QMessageBox.ButtonRole.RejectRole
-        )
-        msg_box.setStyleSheet(get_msg_box_style())
-        msg_box.exec()
-
-        clicked_button = msg_box.clickedButton()
-        if clicked_button == cancel_button:
-            return
-        else:
-            shutil.rmtree(save_path)
-            os.makedirs(save_path)
-    else:
-        os.makedirs(save_path)
+    if not _prepare_export_directory(self, save_path):
+        return
 
     image_list = self.image_list if self.image_list else [self.filename]
     progress_dialog = QProgressDialog(
@@ -1585,40 +1435,11 @@ def export_pporc_annotation(self, mode):
         return
 
     save_path = path_edit.text()
-    if osp.exists(save_path):
-        msg_box = QtWidgets.QMessageBox(self)
-        msg_box.setIcon(QtWidgets.QMessageBox.Icon.Warning)
-        msg_box.setWindowTitle(self.tr("Output Directory Exists!"))
-        msg_box.setText(self.tr("Directory already exists. Choose an action:"))
-        msg_box.setInformativeText(
-            self.tr(
-                "• Overwrite - Overwrite existing directory\n"
-                "• Cancel - Abort export"
-            )
-        )
-
-        msg_box.addButton(
-            self.tr("Overwrite"), QtWidgets.QMessageBox.ButtonRole.YesRole
-        )
-        cancel_button = msg_box.addButton(
-            self.tr("Cancel"), QtWidgets.QMessageBox.ButtonRole.RejectRole
-        )
-        msg_box.setStyleSheet(get_msg_box_style())
-        msg_box.exec()
-
-        clicked_button = msg_box.clickedButton()
-        if clicked_button == cancel_button:
-            return
-        else:
-            shutil.rmtree(save_path)
-            os.makedirs(save_path)
-    else:
-        os.makedirs(save_path)
+    if not _prepare_export_directory(self, save_path):
+        return
 
     if mode == "rec":
         save_crop_img_path = osp.join(save_path, "crop_img")
-        if osp.exists(save_crop_img_path):
-            shutil.rmtree(save_crop_img_path)
         os.makedirs(save_crop_img_path, exist_ok=True)
         for fname in ("Label.txt", "rec_gt.txt"):
             fpath = osp.join(save_path, fname)

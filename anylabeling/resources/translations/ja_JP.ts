@@ -5306,6 +5306,18 @@ Please ensure that the bounding box label is listed under classes in the pose YA
       <translation>出力ディレクトリは既に存在します！</translation>
     </message>
     <message>
+      <source>Output directory is not empty</source>
+      <translation>出力ディレクトリが空ではありません</translation>
+    </message>
+    <message>
+      <source>Continue export</source>
+      <translation>エクスポートを続行</translation>
+    </message>
+    <message>
+      <source>Continuing may overwrite files with the same name. Other files will be preserved.</source>
+      <translation>続行すると同名のファイルが上書きされる場合があります。その他のファイルは保持されます。</translation>
+    </message>
+    <message>
       <location filename="../../views/labeling/utils/export.py" line="441" />
       <source>Directory already exists. Choose an action:</source>
       <translation>ディレクトリは既に存在します。操作を選択してください：</translation>

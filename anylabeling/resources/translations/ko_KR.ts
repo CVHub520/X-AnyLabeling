@@ -5308,6 +5308,18 @@ Please ensure that the bounding box label is listed under classes in the pose YA
       <translation>출력 디렉터리가 이미 존재합니다!</translation>
     </message>
     <message>
+      <source>Output directory is not empty</source>
+      <translation>출력 디렉터리가 비어 있지 않습니다</translation>
+    </message>
+    <message>
+      <source>Continue export</source>
+      <translation>내보내기 계속</translation>
+    </message>
+    <message>
+      <source>Continuing may overwrite files with the same name. Other files will be preserved.</source>
+      <translation>계속하면 이름이 같은 파일을 덮어쓸 수 있습니다. 다른 파일은 유지됩니다.</translation>
+    </message>
+    <message>
       <location filename="../../views/labeling/utils/export.py" line="441" />
       <source>Directory already exists. Choose an action:</source>
       <translation>디렉터리가 이미 존재합니다. 작업을 선택하세요:</translation>

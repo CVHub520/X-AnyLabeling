@@ -5273,6 +5273,18 @@ Please ensure that the bounding box label is listed under classes in the pose YA
       <translation>输出目录已存在！</translation>
     </message>
     <message>
+      <source>Output directory is not empty</source>
+      <translation>输出目录非空</translation>
+    </message>
+    <message>
+      <source>Continue export</source>
+      <translation>继续导出</translation>
+    </message>
+    <message>
+      <source>Continuing may overwrite files with the same name. Other files will be preserved.</source>
+      <translation>继续导出可能会覆盖同名文件，其他文件将保留。</translation>
+    </message>
+    <message>
       <location filename="../../views/labeling/utils/export.py" line="441" />
       <source>Directory already exists. Choose an action:</source>
       <translation>目录已存在，请选择操作：</translation>

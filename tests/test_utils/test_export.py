@@ -8,6 +8,7 @@ from PyQt6 import QtWidgets
 
 from anylabeling.views.labeling.utils.export import (
     _add_export_options,
+    _prepare_export_directory,
     _export_mask_files,
     _skip_export_status,
     _show_yolo_export_error,
@@ -473,3 +474,42 @@ def test_export_skips_selected_status_and_image(tmp_path, export_format):
     assert not (output_dir / "failed.png").exists()
     widget.close()
     app.processEvents()
+
+
+@pytest.mark.parametrize(
+    ("action", "proceed"),
+    [("Cancel", False), ("Close", False), ("Continue export", True)],
+)
+def test_export_directory_confirmation(tmp_path, action, proceed):
+    app = QtWidgets.QApplication.instance() or QtWidgets.QApplication([])
+    widget = QtWidgets.QWidget()
+    unrelated = tmp_path / "other" / "data.txt"
+    unrelated.parent.mkdir()
+    unrelated.write_bytes(b"keep")
+
+    def choose(box):
+        assert box.text() == str(tmp_path)
+        assert box.defaultButton().text() == "Cancel"
+        assert box.escapeButton() == box.defaultButton()
+        buttons = {button.text(): button for button in box.buttons()}
+        assert set(buttons) == {"Cancel", "Continue export"}
+        if action == "Close":
+            box.reject()
+        else:
+            buttons[action].click()
+        return box.result()
+
+    with mock.patch.object(QtWidgets.QMessageBox, "exec", choose):
+        assert _prepare_export_directory(widget, str(tmp_path)) is proceed
+    assert unrelated.read_bytes() == b"keep"
+    widget.close()
+    app.processEvents()
+
+
+def test_new_and_empty_export_directories_skip_confirmation(tmp_path):
+    target = tmp_path / "labels"
+    with mock.patch.object(QtWidgets.QMessageBox, "exec") as dialog:
+        assert _prepare_export_directory(None, str(target))
+        assert target.is_dir()
+        assert _prepare_export_directory(None, str(target))
+    dialog.assert_not_called()
