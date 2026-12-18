@@ -3587,7 +3587,6 @@ class Canvas(
                             self.prev_h_shape = shape
                             self.prev_h_vertex = index
                             self.remove_selected_point()
-                            self.store_moving_shape()
                             self.un_highlight()
                             self.prev_h_vertex = None
                             self.is_move_editing = False

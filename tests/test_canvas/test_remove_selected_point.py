@@ -45,6 +45,7 @@ class TestCanvasRemoveSelectedPoint(unittest.TestCase):
 
     def test_remove_selected_point_reports_change(self):
         shape = self.make_polygon()
+        original_points = shape.points.copy()
         self.canvas.prev_h_shape = shape
         self.canvas.prev_h_vertex = 2
 
@@ -54,6 +55,12 @@ class TestCanvasRemoveSelectedPoint(unittest.TestCase):
         self.assertEqual(self.moved, [True])
         self.assertFalse(self.canvas.moving_shape)
         self.assertEqual(len(self.canvas.shapes_backups[-1][0].points), 4)
+
+        self.canvas.store_moving_shape()
+        self.assertEqual(self.moved, [True])
+
+        self.canvas.restore_shape()
+        self.assertEqual(self.canvas.shapes[0].points, original_points)
 
     def test_remove_selected_point_without_vertex_is_noop(self):
         shape = self.make_polygon()
