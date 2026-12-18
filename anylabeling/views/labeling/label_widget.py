@@ -3487,9 +3487,8 @@ class LabelingWidget(LabelDialog):
             if hasattr(self, "image") and not self.image.isNull():
                 image_size = f" [{self.image.width()}x{self.image.height()}]"
             title = (
-                f"{title} - {file_path}{dirty_marker} [{checked_status}]"
-                f"{image_size} "
-                f"[{current_index}/{total_count}]"
+                f"{title} [{current_index}/{total_count}] - "
+                f"{file_path}{dirty_marker} [{checked_status}]{image_size}"
             )
         return title
 
