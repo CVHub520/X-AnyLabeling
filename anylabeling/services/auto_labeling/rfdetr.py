@@ -110,8 +110,8 @@ class RFDETR(Model):
         if input_image.mode == "L":
             input_image = input_image.convert("RGB")
 
-        # resize with bilinear interpolation
-        image = input_image.resize(self.input_shape, Image.BILINEAR)
+        # resize with bilinear interpolation; PIL takes (width, height)
+        image = input_image.resize(self.input_shape[::-1], Image.BILINEAR)
 
         # convert to numpy array
         image = np.array(image)
