@@ -1,5 +1,30 @@
 # X-AnyLabeling Changelog
 
+## `v4.3.5` (Dec 19, 2026)
+
+X-AnyLabeling 4.3.5 adds MiniCPM-OCR 1.0 support and improves export safety and polygon editing.
+
+### 🚀 New Features
+
+- Preview MiniCPM-OCR 1.0 results and export editable documents. (#1514)
+
+### 🐛 Bug Fixes
+
+- Preserve unrelated files in export directories. (#1515)
+- Save polygon vertex deletions reliably. (#1521)
+- Correct RF-DETR resizing for non-square inputs. (#1518)
+
+### 🛠️ Improvements
+
+- Upgrade the default PaddleOCR API model to PaddleOCR-VL-1.8.
+- Show image progress immediately after the application name in the window title. (#1519)
+
+### 🌟 Contributors
+
+A total of 3 developers contributed to this release.
+
+Thank @CVHub520, @Keval-P and @xx025
+
 ## `v4.3.4` (Nov 27, 2026)
 
 X-AnyLabeling 4.3.4 adds optional boundary reset for rotation boxes and improves OCR geometry, training dataset validation, and model export reliability.
