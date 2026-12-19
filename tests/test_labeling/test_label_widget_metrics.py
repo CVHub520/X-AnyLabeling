@@ -193,7 +193,7 @@ class TestLabelWidgetMetrics(unittest.TestCase):
             title = LabelingWidget._window_title(widget)
             self.assertEqual(
                 title,
-                f"X-AnyLabeling - /tmp/image.jpg [{status}] [640x480] [2/10]",
+                f"X-AnyLabeling [2/10] - /tmp/image.jpg [{status}] [640x480]",
             )
 
     def test_checked_state_sync_refreshes_window_title(self):
