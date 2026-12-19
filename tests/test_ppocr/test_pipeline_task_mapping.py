@@ -122,7 +122,7 @@ class TestPPOCRPipelineTaskMapping(unittest.TestCase):
             resolve_ppocr_api_model(
                 build_ppocr_api_model_id("PaddleOCR-VL-1.6")
             ),
-            "PaddleOCR-VL-1.6",
+            "PaddleOCR-VL-1.8",
         )
         self.assertEqual(
             resolve_ppocr_api_model("__ppocr_api__"),
@@ -132,9 +132,32 @@ class TestPPOCRPipelineTaskMapping(unittest.TestCase):
             ppocr_api_model_label("PaddleOCR-VL"), "PaddleOCR-VL (API)"
         )
 
-    def test_supported_api_models_hide_deprecated_vl_1_5(self):
-        self.assertIn("PaddleOCR-VL-1.6", PPOCR_API_SUPPORTED_MODELS)
-        self.assertNotIn("PaddleOCR-VL-1.5", PPOCR_API_SUPPORTED_MODELS)
+    def test_api_models_default_to_vl_1_8(self):
+        self.assertEqual(PPOCR_API_DEFAULT_MODEL, "PaddleOCR-VL-1.8")
+        self.assertEqual(
+            PPOCR_API_SUPPORTED_MODELS, ("PaddleOCR-VL-1.8", "PaddleOCR-VL")
+        )
+
+    def test_saved_vl_1_6_settings_submit_vl_1_8_job(self):
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            manager = PPOCRDataManager(tmp_dir)
+            manager.api_settings_path.write_text(
+                json.dumps(
+                    {"api_key": "test-key", "api_model": "PaddleOCR-VL-1.6"}
+                ),
+                encoding="utf-8",
+            )
+            (manager.files_dir / "sample.png").touch()
+            pipeline = PPOCRPipeline(manager)
+            with patch.object(pipeline, "_request_with_cancel") as request:
+                request.return_value.status_code = 200
+                request.return_value.json.return_value = {
+                    "result": {"jobId": "123"}
+                }
+                pipeline._submit_ppocr_job(manager.scan_records()[0])
+            self.assertEqual(
+                request.call_args.kwargs["data"]["model"], "PaddleOCR-VL-1.8"
+            )
 
     def test_parse_ppocr_jsonl_result_merges_layout_results(self):
         text = "\n".join(

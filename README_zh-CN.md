@@ -87,7 +87,7 @@
 | 🏷️ **图像标记** | RAM, RAM++ |
 | 📄 **光学字符识别** | PP-OCRv4, PP-OCRv5, PP-OCRv6, MiniCPM-OCR 1.0 |
 | 🧾 **综合版面分析** | PP-DocLayoutV3 |
-| 📑 **文档解析** | PaddleOCR-VL, PaddleOCR-VL-1.6, Unlimited-OCR-2, MiniCPM-OCR 1.0 |
+| 📑 **文档解析** | PaddleOCR-VL, PaddleOCR-VL-1.8, Unlimited-OCR-2, MiniCPM-OCR 1.0 |
 | 🗣️ **视觉基础模型** | Rex-Omni, Florence2, LocateAnything, GroundingPI, GroundAnything, GroundAnything-VLM, Xiaomi-Lens-0, WeVisOne-VL |
 | 👁️ **视觉语言模型** | Qwen3-VL, Gemini, ChatGPT, GLM |
 | 🛣️ **车道线检测** | CLRNet |

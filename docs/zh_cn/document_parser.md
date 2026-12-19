@@ -19,7 +19,7 @@ X-AnyLabeling 客户端默认支持 PaddleOCR 官方 API 调用形式，无需�
 
 右侧解析模型下拉框当前支持以下官方 API 选项：
 
-- `PaddleOCR-VL-1.6 (API)`
+- `PaddleOCR-VL-1.8 (API)`
 - `PaddleOCR-VL (API)`
 
 <video src="https://github.com/user-attachments/assets/f570dbda-20a4-4e8c-8d97-4c42083be98a" width="100%" controls>
@@ -200,7 +200,7 @@ ${workspace}/xanylabeling_data/paddleocr/
         "width": 1240,
         "height": 1754,
         "model_settings": {
-          "pipeline_model": "PaddleOCR-VL-1.6",
+          "pipeline_model": "PaddleOCR-VL-1.8",
           "api_mode": "async_jobs"
         },
         "parsing_res_list": [
@@ -250,7 +250,7 @@ ${workspace}/xanylabeling_data/paddleocr/
     "error_message": "",
     "edited_blocks": [],
     "block_image_paths": {},
-    "pipeline_model": "PaddleOCR-VL-1.6",
+    "pipeline_model": "PaddleOCR-VL-1.8",
     "api_mode": "async_jobs",
     "api_job_id": "39373553546153984"
   }

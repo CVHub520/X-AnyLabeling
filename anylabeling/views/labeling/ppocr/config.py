@@ -30,9 +30,9 @@ PPOCR_OFFLINE_MODEL_LABEL = "Offline Mode"
 PPOCR_API_MODEL_ID = "__ppocr_api__"
 PPOCR_API_MODEL_ID_PREFIX = f"{PPOCR_API_MODEL_ID}:"
 PPOCR_API_JOB_URL = "https://paddleocr.aistudio-app.com/api/v2/ocr/jobs"
-PPOCR_API_DEFAULT_MODEL = "PaddleOCR-VL-1.6"
+PPOCR_API_DEFAULT_MODEL = "PaddleOCR-VL-1.8"
 PPOCR_API_SUPPORTED_MODELS = (
-    "PaddleOCR-VL-1.6",
+    PPOCR_API_DEFAULT_MODEL,
     "PaddleOCR-VL",
 )
 PPOCR_API_MODE_ASYNC_JOBS = "async_jobs"
