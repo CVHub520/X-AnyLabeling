@@ -10,9 +10,24 @@ from anylabeling.views.labeling.utils.style import (
 from anylabeling.views.labeling.utils.theme import get_theme
 
 
+def _preview_html(source: str) -> str:
+    source = source.strip()
+    if not source.startswith(("<table>", r"\[", r"\(")):
+        return ""
+    from ..ppocr.widgets import (
+        _table_tokens_to_html,
+        _text_with_inline_formulas_to_html,
+    )
+
+    if source.startswith("<table>"):
+        return _table_tokens_to_html(source)
+    return _text_with_inline_formulas_to_html(source)
+
+
 class DescriptionEditor(QtWidgets.QPlainTextEdit):
     def __init__(self, parent=None):
         super().__init__(parent)
+        self.preview = None
         self.expand_button = QtWidgets.QToolButton(self)
         self.expand_button.setFixedSize(22, 22)
         self.expand_button.setIconSize(QtCore.QSize(14, 14))
@@ -57,6 +72,35 @@ class DescriptionEditor(QtWidgets.QPlainTextEdit):
         painter.end()
         self.expand_button.setIcon(QtGui.QIcon(pixmap))
 
+    def setPlainText(self, text):
+        super().setPlainText(text)
+        self._update_preview()
+
+    def _update_preview(self):
+        html = "" if self.hasFocus() else _preview_html(self.toPlainText())
+        if not html:
+            if self.preview is not None:
+                self.preview.hide()
+            return
+        if self.preview is None:
+            self.preview = QtWidgets.QTextEdit(self)
+            self.preview.setReadOnly(True)
+            self.preview.setFocusPolicy(QtCore.Qt.FocusPolicy.NoFocus)
+            self.preview.viewport().installEventFilter(self)
+        self.preview.setHtml(html)
+        self.preview.setGeometry(self.rect())
+        self.preview.show()
+        self.expand_button.raise_()
+
+    def focusInEvent(self, event):
+        super().focusInEvent(event)
+        if self.preview is not None:
+            self.preview.hide()
+
+    def focusOutEvent(self, event):
+        super().focusOutEvent(event)
+        self._update_preview()
+
     def enterEvent(self, event):
         super().enterEvent(event)
         self._position_expand_button()
@@ -68,9 +112,18 @@ class DescriptionEditor(QtWidgets.QPlainTextEdit):
 
     def resizeEvent(self, event):
         super().resizeEvent(event)
+        if self.preview is not None:
+            self.preview.setGeometry(self.rect())
         self._position_expand_button()
 
     def eventFilter(self, watched, event):
+        if (
+            self.preview is not None
+            and watched is self.preview.viewport()
+            and event.type() == QtCore.QEvent.Type.MouseButtonPress
+        ):
+            self.setFocus(QtCore.Qt.FocusReason.MouseFocusReason)
+            return True
         if (
             watched is self.viewport()
             and event.type() == QtCore.QEvent.Type.Resize
@@ -128,6 +181,23 @@ class DescriptionEditor(QtWidgets.QPlainTextEdit):
         """
         )
         content.addWidget(editor, 1)
+        source = editor.toPlainText().strip()
+        table = source.startswith("<table>")
+        html = _preview_html(source)
+        if html:
+            preview = QtWidgets.QTextEdit()
+            preview.setReadOnly(True)
+            preview.setStyleSheet(
+                get_plain_text_edit_style() + get_scrollbar_style()
+            )
+            preview.setHtml(html)
+            content.insertWidget(1, preview, 1)
+            timer = QtCore.QTimer(editor)
+            timer.setSingleShot(True)
+            timer.timeout.connect(
+                lambda: preview.setHtml(_preview_html(editor.toPlainText()))
+            )
+            editor.textChanged.connect(lambda: timer.start(350))
         buttons = QtWidgets.QHBoxLayout()
         buttons.setSpacing(10)
         buttons.addStretch()
@@ -142,7 +212,8 @@ class DescriptionEditor(QtWidgets.QPlainTextEdit):
         content.addLayout(buttons)
         available = self.screen().availableGeometry()
         dialog.resize(
-            min(680, available.width() - 48), min(460, available.height() - 48)
+            min(840 if table else 680, available.width() - 48),
+            min(740 if table else 460, available.height() - 48),
         )
         dialog.move(available.center() - dialog.rect().center())
         editor.setFocus()

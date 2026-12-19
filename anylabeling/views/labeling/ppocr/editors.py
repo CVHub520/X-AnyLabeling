@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from html import escape as html_escape, unescape as html_unescape
+from html import escape as html_escape
 from html.parser import HTMLParser
 import hashlib
 from io import BytesIO
@@ -66,7 +66,9 @@ from PyQt6.QtWidgets import (
 from anylabeling.views.labeling.utils.theme import get_mode, get_theme
 
 from .config import PPOCR_BLOCK_CARD_MAX_HEIGHT_PX, PPOCR_COLOR_TEXT
+from .table import parse_table_tokens, _TABLE_TOKEN_PATTERN
 from .render import (
+    _normalized_latex_source,
     FORMULA_BLOCK_LABELS,
     TABLE_BLOCK_LABELS,
     is_rich_text_html,
@@ -514,14 +516,6 @@ _LATEX_ARRAY_RULE_PATTERN = re.compile(
     r"\\(?:hline|toprule|midrule|bottomrule|cline\{[^{}]*\})"
 )
 _LATEX_CJK_CHAR_PATTERN = re.compile(r"[\u3400-\u9fff]")
-_TABLE_TOKEN_PATTERN = re.compile(
-    r"<(fcel|ecel|lcel|ucel|xcel|nl)>",
-    flags=re.IGNORECASE,
-)
-_TABLE_STYLE_TAG_PATTERN = re.compile(
-    r"</?(?:b|strong|i|em|s|strike|del)>",
-    flags=re.IGNORECASE,
-)
 _HTML_TABLE_OPEN_PATTERN = re.compile(r"<\s*table\b", re.IGNORECASE)
 _HTML_TABLE_ROW_PATTERN = re.compile(r"<\s*tr\b", re.IGNORECASE)
 _HTML_TABLE_CELL_PATTERN = re.compile(r"<\s*t[dh]\b", re.IGNORECASE)
@@ -637,19 +631,6 @@ def _block_is_effectively_empty(block) -> bool:
                 return False
         iterator += 1
     return True
-
-
-def _normalized_latex_source(source: str) -> str:
-    normalized = (source or "").strip()
-    if normalized.startswith("$$") and normalized.endswith("$$"):
-        return normalized[2:-2].strip()
-    if normalized.startswith(r"\[") and normalized.endswith(r"\]"):
-        return normalized[2:-2].strip()
-    if normalized.startswith(r"\(") and normalized.endswith(r"\)"):
-        return normalized[2:-2].strip()
-    if normalized.startswith("$") and normalized.endswith("$"):
-        return normalized[1:-1].strip()
-    return normalized
 
 
 def _consume_balanced_latex_group(
@@ -3313,13 +3294,47 @@ class _PPOCRTableGridWidget(QTableWidget):
         )
 
 
+def _cell_formula(text: str) -> QPixmap | None:
+    if _normalized_latex_source(text) == text.strip():
+        return None
+    try:
+        pixmap = render_latex_preview_pixmap(text)
+    except Exception:
+        return None
+    return None if pixmap.isNull() else pixmap
+
+
 class _PPOCRTableItemDelegate(QStyledItemDelegate):
     def paint(self, painter, option, index) -> None:
         option_without_focus = QStyleOptionViewItem(option)
         option_without_focus.state &= ~QStyle.StateFlag.State_HasFocus
-        if option_without_focus.state & QStyle.StateFlag.State_Editing:
-            option_without_focus.text = ""
-        super().paint(painter, option_without_focus, index)
+        formula = _cell_formula(index.data() or "")
+        if formula is None:
+            super().paint(painter, option_without_focus, index)
+            return
+        self.initStyleOption(option_without_focus, index)
+        option_without_focus.text = ""
+        widget = option.widget
+        widget.style().drawControl(
+            QStyle.ControlElement.CE_ItemViewItem,
+            option_without_focus,
+            painter,
+            widget,
+        )
+        if option.state & QStyle.StateFlag.State_Editing:
+            return
+        rect = option.rect.adjusted(6, 2, -6, -2)
+        if formula.height() > rect.height() or formula.width() > rect.width():
+            formula = formula.scaled(
+                rect.size(),
+                Qt.AspectRatioMode.KeepAspectRatio,
+                Qt.TransformationMode.SmoothTransformation,
+            )
+        painter.drawPixmap(
+            rect.left(),
+            rect.top() + (rect.height() - formula.height()) // 2,
+            formula,
+        )
 
     def createEditor(self, parent, option, index) -> QWidget:
         del option, index
@@ -3503,19 +3518,8 @@ class PPOCRTableBlockEditor(QFrame):
         viewport_width = self.table.viewport().width()
         if viewport_width <= 0:
             return
-        usable_width = max(col_count, viewport_width)
-        base_width = usable_width // col_count
-        remainder = usable_width % col_count
-        base_widths = [
-            base_width + (1 if col_index < remainder else 0)
-            for col_index in range(col_count)
-        ]
-        content_widths = [
-            self._column_content_width_hint(col_index)
-            for col_index in range(col_count)
-        ]
         widths = [
-            max(base_widths[col_index], content_widths[col_index])
+            self._column_content_width_hint(col_index)
             for col_index in range(col_count)
         ]
         total_width = sum(widths)
@@ -3545,7 +3549,10 @@ class PPOCRTableBlockEditor(QFrame):
             text = item.text() or ""
             if not text:
                 continue
-            text_width = metrics.horizontalAdvance(text)
+            formula = _cell_formula(text)
+            text_width = (
+                formula.width() if formula else metrics.horizontalAdvance(text)
+            )
             row_span, col_span = self._anchor_span((row_index, col_index))
             span_factor = max(1, col_span)
             text_width = text_width // span_factor
@@ -3747,7 +3754,7 @@ class PPOCRTableBlockEditor(QFrame):
         self._record_history_state()
 
     def _load_content(self, content: str) -> None:
-        parsed = self._parse_token_table_content(content)
+        parsed = parse_table_tokens(content)
         if parsed is not None:
             row_count, col_count, states, spans = parsed
             self._apply_parsed_table(row_count, col_count, states, spans)
@@ -3787,116 +3794,6 @@ class PPOCRTableBlockEditor(QFrame):
         self._apply_parsed_table(
             1, 1, {(0, 0): (raw, False, False, False)}, {}
         )
-
-    def _parse_token_table_content(
-        self,
-        content: str,
-    ) -> (
-        tuple[
-            int,
-            int,
-            dict[tuple[int, int], tuple[str, bool, bool, bool]],
-            dict[tuple[int, int], tuple[int, int]],
-        ]
-        | None
-    ):
-        matches = list(_TABLE_TOKEN_PATTERN.finditer(content or ""))
-        if not matches:
-            return None
-
-        rows: list[list[tuple[str, str]]] = []
-        current_row: list[tuple[str, str]] = []
-        for index, match in enumerate(matches):
-            token = match.group(1).casefold()
-            payload_start = match.end()
-            payload_end = (
-                matches[index + 1].start()
-                if index + 1 < len(matches)
-                else len(content)
-            )
-            payload = (content[payload_start:payload_end] or "").strip()
-            if token == "nl":
-                rows.append(current_row)
-                current_row = []
-                continue
-            current_row.append((token, payload))
-        if current_row:
-            rows.append(current_row)
-        while rows and not rows[-1]:
-            rows.pop()
-        if not rows:
-            return (0, 0, {}, {})
-
-        row_count = len(rows)
-        col_count = max((len(row) for row in rows), default=0)
-        for row in rows:
-            if len(row) < col_count:
-                row.extend([("ecel", "")] * (col_count - len(row)))
-
-        owner: dict[tuple[int, int], tuple[int, int]] = {}
-        states: dict[tuple[int, int], tuple[str, bool, bool, bool]] = {}
-
-        for row_index, row in enumerate(rows):
-            for col_index, (token, payload) in enumerate(row):
-                cell = (row_index, col_index)
-                if token in {"fcel", "ecel"}:
-                    owner[cell] = cell
-                    text, bold, italic, strike = self._decode_cell_payload(
-                        payload
-                    )
-                    states[cell] = (text, bold, italic, strike)
-                    continue
-                if token == "lcel":
-                    owner[cell] = owner.get((row_index, col_index - 1), cell)
-                    continue
-                if token == "ucel":
-                    owner[cell] = owner.get((row_index - 1, col_index), cell)
-                    continue
-                if token == "xcel":
-                    left_anchor = owner.get((row_index, col_index - 1))
-                    up_anchor = owner.get((row_index - 1, col_index))
-                    owner[cell] = up_anchor or left_anchor or cell
-                    continue
-                owner[cell] = cell
-
-        for row_index in range(row_count):
-            for col_index in range(col_count):
-                cell = (row_index, col_index)
-                owner.setdefault(cell, cell)
-                states.setdefault(cell, ("", False, False, False))
-
-        grouped_cells: dict[tuple[int, int], list[tuple[int, int]]] = {}
-        for cell, anchor in owner.items():
-            grouped_cells.setdefault(anchor, []).append(cell)
-
-        spans: dict[tuple[int, int], tuple[int, int]] = {}
-        for cells in grouped_cells.values():
-            if len(cells) <= 1:
-                continue
-            top = min(cell[0] for cell in cells)
-            left = min(cell[1] for cell in cells)
-            bottom = max(cell[0] for cell in cells)
-            right = max(cell[1] for cell in cells)
-            expected = {
-                (row, col)
-                for row in range(top, bottom + 1)
-                for col in range(left, right + 1)
-            }
-            cell_set = set(cells)
-            if expected != cell_set:
-                continue
-            top_left = (top, left)
-            spans[top_left] = (bottom - top + 1, right - left + 1)
-            if not states.get(top_left, ("", False, False, False))[0]:
-                for cell in sorted(cell_set):
-                    if states.get(cell, ("", False, False, False))[0]:
-                        states[top_left] = states[cell]
-                        break
-            for cell in cell_set:
-                if cell != top_left:
-                    states.pop(cell, None)
-
-        return (row_count, col_count, states, spans)
 
     def _parse_html_table_content(
         self,
@@ -3969,18 +3866,6 @@ class PPOCRTableBlockEditor(QFrame):
         if row_count <= 0 or col_count <= 0:
             return None
         return (row_count, col_count, states, spans)
-
-    @staticmethod
-    def _decode_cell_payload(payload: str) -> tuple[str, bool, bool, bool]:
-        text_payload = payload or ""
-        lowered = text_payload.casefold()
-        bold = "<b>" in lowered or "<strong>" in lowered
-        italic = "<i>" in lowered or "<em>" in lowered
-        strike = (
-            "<s>" in lowered or "<strike>" in lowered or "<del>" in lowered
-        )
-        plain = _TABLE_STYLE_TAG_PATTERN.sub("", text_payload).strip()
-        return html_unescape(plain), bold, italic, strike
 
     def _apply_parsed_table(
         self,

@@ -13,6 +13,10 @@ def _is_dark_mode() -> bool:
     return get_mode() == "dark"
 
 
+def _accent_text() -> str:
+    return "#94a7ff" if _is_dark_mode() else PPOCR_COLOR_TEXT
+
+
 def _panel_background() -> str:
     return (
         get_theme()["background_secondary"]
@@ -76,7 +80,7 @@ def get_dialog_style() -> str:
             margin-right: 8px;
         }}
         QTabBar::tab:selected {{
-            color: {PPOCR_COLOR_TEXT};
+            color: {_accent_text()};
             border-bottom: 2px solid {PPOCR_COLOR_TEXT};
         }}
         QScrollArea {{
@@ -129,7 +133,7 @@ def get_secondary_button_style() -> str:
             font-weight: 600;
         }}
         QPushButton:hover {{
-            color: {PPOCR_COLOR_TEXT};
+            color: {_accent_text()};
             border-color: {PPOCR_COLOR_TEXT};
         }}
         QPushButton:disabled {{
@@ -186,7 +190,7 @@ def get_icon_button_style() -> str:
         }}
         QPushButton:hover {{
             background: {_selected_background()};
-            color: {PPOCR_COLOR_TEXT};
+            color: {_accent_text()};
         }}
     """
 
@@ -206,7 +210,7 @@ def get_sidebar_icon_button_style() -> str:
         }}
         QPushButton:hover {{
             background: {_selected_background()};
-            color: {PPOCR_COLOR_TEXT};
+            color: {_accent_text()};
         }}
         QPushButton:pressed {{
             background: {_selected_background()};
@@ -231,7 +235,7 @@ def get_sidebar_panel_style() -> str:
 
 
 def get_sidebar_tab_style(active: bool) -> str:
-    color = PPOCR_COLOR_TEXT if active else get_theme()["text_secondary"]
+    color = _accent_text() if active else get_theme()["text_secondary"]
     weight = 700 if active else 500
     return f"""
         QPushButton {{
@@ -243,7 +247,7 @@ def get_sidebar_tab_style(active: bool) -> str:
             padding: 0px;
         }}
         QPushButton:hover {{
-            color: {PPOCR_COLOR_TEXT};
+            color: {_accent_text()};
         }}
     """
 
@@ -272,7 +276,7 @@ def get_chip_button_style() -> str:
             padding: 6px 14px;
         }}
         QPushButton:hover {{
-            color: {PPOCR_COLOR_TEXT};
+            color: {_accent_text()};
         }}
     """
 
@@ -333,7 +337,7 @@ def get_floating_action_button_style() -> str:
         }}
         QPushButton:hover {{
             background: transparent;
-            color: {PPOCR_COLOR_TEXT};
+            color: {_accent_text()};
         }}
     """
 
@@ -462,7 +466,7 @@ def get_source_file_info_style() -> str:
         }}
         QLabel#PPOCRSourceFileTitle {{
             background: {_header_background()};
-            color: {PPOCR_COLOR_TEXT};
+            color: {_accent_text()};
             border: none;
             border-top-left-radius: 8px;
             border-top-right-radius: 8px;
@@ -494,7 +498,7 @@ def get_model_combo_style() -> str:
         QComboBox {{
             combobox-popup: 0;
             background: transparent;
-            color: {PPOCR_COLOR_TEXT};
+            color: {_accent_text()};
             border: none;
             font-size: 13px;
             font-weight: 500;
@@ -528,7 +532,7 @@ def get_model_combo_style() -> str:
             padding: 0px;
             outline: none;
             selection-background-color: {selected_background};
-            selection-color: {PPOCR_COLOR_TEXT};
+            selection-color: {_accent_text()};
         }}
         QComboBox QAbstractItemView::item {{
             background: {t["background"]};
@@ -542,7 +546,7 @@ def get_model_combo_style() -> str:
         }}
         QComboBox QAbstractItemView::item:selected {{
             background: {selected_background};
-            color: {PPOCR_COLOR_TEXT};
+            color: {_accent_text()};
         }}
     """
 
@@ -565,7 +569,7 @@ def get_result_header_style() -> str:
         }}
         QLabel#PPOCRParsingModelTitle {{
             background: transparent;
-            color: {PPOCR_COLOR_TEXT};
+            color: {_accent_text()};
             border: none;
             font-size: 12px;
             font-weight: 600;
@@ -573,7 +577,7 @@ def get_result_header_style() -> str:
         QComboBox#PPOCRParsingModelCombo {{
             combobox-popup: 0;
             background: transparent;
-            color: {PPOCR_COLOR_TEXT};
+            color: {_accent_text()};
             border: none;
             font-size: 10pt;
             font-weight: 500;
@@ -608,7 +612,7 @@ def get_result_header_style() -> str:
             padding: 0px;
             outline: none;
             selection-background-color: {selected_background};
-            selection-color: {PPOCR_COLOR_TEXT};
+            selection-color: {_accent_text()};
         }}
         QComboBox#PPOCRParsingModelCombo QAbstractItemView::item {{
             background: {t["background"]};
@@ -622,7 +626,7 @@ def get_result_header_style() -> str:
         }}
         QComboBox#PPOCRParsingModelCombo QAbstractItemView::item:selected {{
             background: {selected_background};
-            color: {PPOCR_COLOR_TEXT};
+            color: {_accent_text()};
         }}
         QFrame#PPOCRResultInfoFrame {{
             background: {t["background"]};
@@ -639,11 +643,11 @@ def get_result_header_style() -> str:
             text-align: left;
         }}
         QPushButton#PPOCRResultModeButton:hover {{
-            color: {PPOCR_COLOR_TEXT};
+            color: {_accent_text()};
         }}
         QPushButton#PPOCRResultModeButton:checked {{
             background: {selected_background};
-            color: {PPOCR_COLOR_TEXT};
+            color: {_accent_text()};
         }}
         QFrame#PPOCRResultActionsFrame {{
             background: transparent;
@@ -664,7 +668,7 @@ def get_result_header_style() -> str:
         }}
         QPushButton#PPOCRResultActionButton:hover {{
             background: {selected_background};
-            color: {PPOCR_COLOR_TEXT};
+            color: {_accent_text()};
         }}
         QFrame#PPOCRResultDivider {{
             background: {t["border"]};

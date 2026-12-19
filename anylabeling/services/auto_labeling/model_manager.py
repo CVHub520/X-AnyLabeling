@@ -1110,6 +1110,8 @@ class ModelManager(QObject):
                 )
 
         except Exception as e:  # noqa
+            if batch and model_config.get("type") == "remote_server":
+                raise
             logger.error(f"Error in predict_shapes: {e}")
             template = "Error in model prediction: {error_message}"
             translated_template = self.tr(template)

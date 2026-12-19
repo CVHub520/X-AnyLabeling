@@ -1891,9 +1891,13 @@ class PPOCRDialog(QDialog):
             and self.current_record.file_type == PPOCR_FILE_TYPE_PDF
             and self.current_page_no in self.page_anchor_widgets
         ):
-            self.cards_scroll.ensureWidgetVisible(
-                self.page_anchor_widgets[self.current_page_no]
-            )
+            QTimer.singleShot(0, self._scroll_to_current_page)
+
+    def _scroll_to_current_page(self) -> None:
+        anchor = self.page_anchor_widgets.get(self.current_page_no)
+        if anchor is not None:
+            self.cards_layout.activate()
+            self.cards_scroll.verticalScrollBar().setValue(anchor.y())
 
     def block_map(self) -> dict[str, object]:
         return {block.block_key: block for block in self.current_blocks}
@@ -2332,20 +2336,14 @@ class PPOCRDialog(QDialog):
         if self.current_page_no <= 1:
             return
         self.current_page_no -= 1
-        self.editing_block_key = ""
-        self.render_preview_page()
-        self.update_page_control_state()
-        self.render_right_panel()
+        self._show_current_page()
 
     def goto_next_page(self) -> None:
         total_pages = max(1, len(self.current_page_paths))
         if self.current_page_no >= total_pages:
             return
         self.current_page_no += 1
-        self.editing_block_key = ""
-        self.render_preview_page()
-        self.update_page_control_state()
-        self.render_right_panel()
+        self._show_current_page()
 
     def on_page_input_finished(self) -> None:
         total_pages = max(1, len(self.current_page_paths))
@@ -2354,10 +2352,22 @@ class PPOCRDialog(QDialog):
             self.page_input.setText(str(self.current_page_no))
             return
         self.current_page_no = max(1, min(total_pages, int(text)))
+        self._show_current_page()
+
+    def _show_current_page(self) -> None:
+        editing = bool(self.editing_block_key)
         self.editing_block_key = ""
+        self.hovered_block_key = ""
+        self.selected_block_key = ""
+        self.selected_block_source = ""
         self.render_preview_page()
         self.update_page_control_state()
-        self.render_right_panel()
+        if editing or not self.page_anchor_widgets:
+            self.render_right_panel()
+        else:
+            self.refresh_cards_hover()
+            self.refresh_cards_selection()
+            self._scroll_to_current_page()
 
     def apply_zoom(self, delta: float) -> None:
         self.preview_canvas.set_scale(

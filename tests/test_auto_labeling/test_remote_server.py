@@ -34,6 +34,23 @@ class TestRemoteServerClassFilter(unittest.TestCase):
         self.assertEqual(self.model.classes, ["person", "car", "dog"])
         self.assertEqual(self.model.filter_classes, ["person", "dog"])
 
+    def test_failed_prediction_is_not_an_empty_annotation(self):
+        self.model.set_model_id("minicpm_ocr_1_0")
+        self.model.set_task("kie")
+        response = Mock()
+        response.json.return_value = {
+            "success": False,
+            "error": {"message": "invalid JSON"},
+        }
+        with (
+            patch(
+                "anylabeling.services.auto_labeling.remote_server.requests.post",
+                return_value=response,
+            ),
+            self.assertRaisesRegex(RuntimeError, "invalid JSON"),
+        ):
+            self.model.predict_shapes(object(), __file__, text_prompt="date")
+
     def test_prediction_forwards_selected_classes(self):
         self.model.set_model_id("yolo")
         self.model.set_auto_labeling_filter_classes(["car"])

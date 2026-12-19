@@ -28,6 +28,7 @@
 
 ## 🥳 What's New
 
+- `2026-12-18`: Add MiniCPM-OCR 1.0 for [document parsing](./examples/document_parsing/minicpm_ocr_1_0/README.md) and [six OCR tasks](./examples/optical_character_recognition/minicpm_ocr_1_0/README.md), including key information extraction.
 - `2026-11-04`: Add support for [SAM 3.1 Video](./examples/interactive_video_object_segmentation/sam3/README.md) with text-prompted multi-object tracking and interactive point segmentation.
 - `2026-11-03`: Add an adjustable image grid with optional cell labels for inspecting annotations.
 - `2026-11-01`: Add support for the [RelateAnything](./examples/relation/relateanything/README.md) object relation prediction model.
@@ -82,9 +83,9 @@
 | ✂️ Image Matting | RMBG 1.4/2.0 |
 | 💡 Proposal | UPN |
 | 🏷️ Tagging | RAM, RAM++ |
-| 📄 OCR | PP-OCRv4, PP-OCRv5, PP-OCRv6 |
+| 📄 OCR | PP-OCRv4, PP-OCRv5, PP-OCRv6, MiniCPM-OCR 1.0 |
 | 🧾 Layout Analysis | PP-DocLayoutV3 |
-| 📑 Document Parsing | PaddleOCR-VL, PaddleOCR-VL-1.6, Unlimited-OCR-2 |
+| 📑 Document Parsing | PaddleOCR-VL, PaddleOCR-VL-1.6, Unlimited-OCR-2, MiniCPM-OCR 1.0 |
 | 🗣️ Vision Foundation Models | Rex-Omni, Florence2, LocateAnything, GroundingPI, GroundAnything, GroundAnything-VLM, Xiaomi-Lens-0, WeVisOne-VL |
 | 👁️ Vision Language Models | Qwen3-VL, Gemini, ChatGPT, GLM |
 | 🛣️ Lane Detection | CLRNet |
@@ -128,8 +129,10 @@
 - [OCR](./examples/optical_character_recognition/)
   - [Text Recognition](./examples/optical_character_recognition/text_recognition/)
   - [Key Information Extraction](./examples/optical_character_recognition/key_information_extraction/README.md)
+  - [MiniCPM-OCR 1.0](./examples/optical_character_recognition/minicpm_ocr_1_0/README.md)
 - [Document Parsing](./examples/document_parsing/)
   - [PaddleOCR-VL](./examples/document_parsing/paddleocr_vl/README.md)
+  - [MiniCPM-OCR 1.0](./examples/document_parsing/minicpm_ocr_1_0/README.md)
   - [Unlimited-OCR-2](./examples/document_parsing/unlimited_ocr_2/README.md)
 - [MOT](./examples/multiple_object_tracking/README.md)
   - [Tracking by HBB Object Detection](./examples/multiple_object_tracking/README.md)

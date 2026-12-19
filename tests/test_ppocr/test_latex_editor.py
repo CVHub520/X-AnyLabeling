@@ -23,6 +23,7 @@ try:
     from anylabeling.views.labeling.ppocr.widgets import (
         PPOCRBlockCard,
         _inline_formula_img_tag,
+        _table_tokens_to_html,
         _text_with_inline_formulas_to_html,
     )
 
@@ -192,6 +193,40 @@ class TestPPOCRLatexEditor(unittest.TestCase):
             self.assertTrue(has_visible_formula_pixel)
         finally:
             init_theme("light")
+
+    def test_table_previews_render_math_and_escape_plain_text(self):
+        for content in (
+            r"<fcel>A & B \( \frac{1}{2} \)<fcel>\[\sqrt{3}\]<nl>",
+            r"<table><tr><td>A &amp; B $x$</td><td>$$y$$</td></tr></table>",
+        ):
+            with self.subTest(content=content):
+                html = _table_tokens_to_html(content)
+                self.assertEqual(html.count("data:image/png;base64,"), 2)
+                self.assertIn("A &amp; B", html)
+                self.assertNotIn(r"\frac", html)
+
+    def test_description_preview_retains_editable_source(self):
+        from anylabeling.views.labeling.widgets.description_editor import (
+            DescriptionEditor,
+        )
+
+        init_theme("light")
+        editor = self._track(DescriptionEditor())
+        source = r"<table><tr><td>\( x^0 \)</td></tr></table>"
+        editor.setPlainText(source)
+        self.assertFalse(editor.preview.isHidden())
+        self.assertIn("<img", editor.preview.toHtml())
+        self.assertEqual(editor.toPlainText(), source)
+        editor.setPlainText("plain text")
+        self.assertTrue(editor.preview.isHidden())
+
+    def test_table_preserves_unrenderable_formula(self):
+        with patch(
+            "anylabeling.views.labeling.ppocr.widgets._inline_formula_img_tag",
+            return_value="",
+        ):
+            html = _table_tokens_to_html(r"<fcel>\(x < y\)<nl>")
+            self.assertIn(r"\(x &lt; y\)", html)
 
     def test_inline_formula_cache_tracks_theme_text_color(self):
         _inline_formula_img_tag.cache_clear()

@@ -244,6 +244,11 @@ class RemoteServer(Model):
             )
             response.raise_for_status()
             result = response.json()
+            if result.get("success") is False:
+                error = result.get("error") or {}
+                raise RuntimeError(
+                    error.get("message") or "Remote prediction failed"
+                )
             log_result = dict(result)
             if "artifacts" in result.get("data", {}):
                 log_result["data"] = dict(result["data"])
@@ -302,6 +307,8 @@ class RemoteServer(Model):
                 relations=data.get("relations"),
             )
 
+        except (RuntimeError, requests.RequestException):
+            raise
         except Exception as e:
             logger.error(f"Remote server error: {e}")
             self.on_message(f"Remote server error: {e}")

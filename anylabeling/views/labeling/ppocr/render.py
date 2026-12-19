@@ -6,6 +6,7 @@ from pathlib import Path
 import re
 from typing import Any
 
+from .table import parse_table_tokens, render_table_html
 from .config import (
     PPOCR_COLOR_FORMULA,
     PPOCR_COLOR_HEADER,
@@ -382,8 +383,31 @@ def document_page_size(
     return 0, 0
 
 
+def _normalized_latex_source(source: str) -> str:
+    normalized = (source or "").strip()
+    if normalized.startswith("$$") and normalized.endswith("$$"):
+        return normalized[2:-2].strip()
+    if normalized.startswith(r"\[") and normalized.endswith(r"\]"):
+        return normalized[2:-2].strip()
+    if normalized.startswith(r"\(") and normalized.endswith(r"\)"):
+        return normalized[2:-2].strip()
+    if normalized.startswith("$") and normalized.endswith("$"):
+        return normalized[1:-1].strip()
+    return normalized
+
+
+def _block_markdown(block: PPOCRBlockData) -> str:
+    if block.label in {"table", "chart"}:
+        table = parse_table_tokens(block.content)
+        if table:
+            return render_table_html(table)
+    if block.label in {"formula", "display_formula"} and block.content.strip():
+        return "$$\n" + _normalized_latex_source(block.content) + "\n$$"
+    return rich_text_to_markdown(block.content)
+
+
 def get_block_copy_text(block: PPOCRBlockData, root_dir: Path) -> str:
-    content = rich_text_to_markdown(block.content)
+    content = _block_markdown(block)
     if block.image_path:
         image_path = (root_dir / block.image_path).resolve()
         if content.strip():
@@ -439,7 +463,7 @@ def _format_block_markdown(
     image_ref: str = "",
 ) -> tuple[str, str]:
     chunks = []
-    text = rich_text_to_markdown(block.content)
+    text = _block_markdown(block)
     if text and text.strip():
         chunks.append(text)
     if image_ref:
