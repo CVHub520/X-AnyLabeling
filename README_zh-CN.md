@@ -30,6 +30,7 @@
 
 ## 🥳 新功能
 
+- `2026-12-20`：新增支持 [FLUX.1 Fill](./examples/generation/flux_fill/README.md) 模型，支持多框局部生图和历史结果续绘。
 - `2026-12-18`：新增 MiniCPM-OCR 1.0，支持[文档解析](./examples/document_parsing/minicpm_ocr_1_0/README.md)和[六项 OCR 任务](./examples/optical_character_recognition/minicpm_ocr_1_0/README.md)，包括关键信息提取。
 - `2026-11-04`：新增支持 [SAM 3.1 Video](./examples/interactive_video_object_segmentation/sam3/README.md) 模型，支持文本提示多目标跟踪和交互式点提示分割。
 - `2026-11-03`：新增可调整的图像网格，支持显示网格编号，方便检查标注。
@@ -83,6 +84,7 @@
 | 🔗 **关系识别** | RelateAnything |
 | 🧩 **分割一切** | SAM 1/2/3/3.1, SAM-HQ, SAM-Med2D, EdgeSAM, EfficientViT-SAM, MobileSAM |
 | ✂️ **图像抠图** | RMBG 1.4/2.0 |
+| 🎨 **图像生成** | FLUX.1 Fill |
 | 💡 **候选框提取** | UPN |
 | 🏷️ **图像标记** | RAM, RAM++ |
 | 📄 **光学字符识别** | PP-OCRv4, PP-OCRv5, PP-OCRv6, MiniCPM-OCR 1.0 |
@@ -147,6 +149,8 @@
   - [SAM3 / SAM3.1-Video](./examples/interactive_video_object_segmentation/sam3/README.md)
 - [Matting](./examples/matting/)
   - [Image Matting](./examples/matting/image_matting/README.md)
+- [Generation](./examples/generation/)
+  - [FLUX.1 Fill](./examples/generation/flux_fill/README.md)
 - [Relation](./examples/relation/)
   - [RelateAnything](./examples/relation/relateanything/README.md)
 - [VFM](./examples/vision_foundation/)

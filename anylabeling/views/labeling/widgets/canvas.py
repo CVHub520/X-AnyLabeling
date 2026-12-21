@@ -183,6 +183,7 @@ class Canvas(
         self.offsets = QtCore.QPointF(), QtCore.QPointF()
         self.scale = 1.0
         self.pixmap = QtGui.QPixmap()
+        self.generation_pixmap = None
         self.visible = {}
         self._hide_backround = False
         self.hide_backround = False
@@ -4716,7 +4717,7 @@ class Canvas(
             p.end()
             return
 
-        p.drawPixmap(0, 0, self.pixmap)
+        p.drawPixmap(0, 0, self.generation_pixmap or self.pixmap)
 
         # Draw compare view: left side shows compare image, right side shows original
         # split_position: 0 = all original, 1 = all compare
@@ -6336,6 +6337,7 @@ class Canvas(
         self._right_panning = False
         self.restore_cursor()
         self.pixmap = None
+        self.generation_pixmap = None
         self.selected_relation = None
         self.preview_relation = None
         self._relation_press_active = False

@@ -209,6 +209,29 @@ def get_normal_button_style():
     """
 
 
+def get_use_result_button_style():
+    t = get_theme()
+    dark = get_mode() == "dark"
+    return get_normal_button_style() + f"""
+        QPushButton {{
+            color: {t["text"]};
+        }}
+        QPushButton:checked {{
+            color: {"#E8DFFF" if dark else "#503881"};
+            background-color: {"#45395F" if dark else "#EAE3FA"};
+            border-color: {"#A48ACC" if dark else "#9075BD"};
+        }}
+        QPushButton:checked:hover {{
+            background-color: {"#534571" if dark else "#DED3F7"};
+        }}
+        QPushButton:disabled {{
+            color: {"#A4A4AD" if dark else "#686870"};
+            background-color: {t["background_secondary"]};
+            border-color: {t["border"]};
+        }}
+    """
+
+
 def get_settings_button_style():
     t = get_theme()
     return f"""

@@ -50,6 +50,7 @@ from .qt import (
     new_button,
     new_icon,
     on_thumbnail_click,
+    open_image_file,
 )
 from .shape import (
     masks_to_bboxes,

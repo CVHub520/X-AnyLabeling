@@ -1,6 +1,7 @@
 import natsort
 import os
 import os.path as osp
+import subprocess
 from collections.abc import Sequence
 from math import hypot, sqrt
 
@@ -223,6 +224,23 @@ def distance_to_line(
 def fmt_shortcut(text):
     mod, key = text.split("+", 1)
     return f"<b>{mod}</b>+<b>{key}</b>"
+
+
+def open_image_file(path):
+    if os.environ.get("WSL_DISTRO_NAME"):
+        try:
+            windows_path = subprocess.check_output(
+                ["wslpath", "-w", path], text=True
+            ).strip()
+            started, _ = QtCore.QProcess.startDetached(
+                "explorer.exe", [windows_path]
+            )
+            if started:
+                return
+        except (OSError, subprocess.CalledProcessError) as exc:
+            logger.warning(f"Failed to open image via Windows: {exc}")
+    if not QtGui.QDesktopServices.openUrl(QtCore.QUrl.fromLocalFile(path)):
+        logger.warning(f"Failed to open image: {path}")
 
 
 def on_thumbnail_click(widget):

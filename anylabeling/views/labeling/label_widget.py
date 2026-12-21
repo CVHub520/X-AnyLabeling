@@ -203,6 +203,70 @@ class SidebarSplitter(QtWidgets.QSplitter):
         return SidebarSplitterHandle(self.orientation(), self)
 
 
+class GenerationDots(QWidget):
+    step_requested = QtCore.pyqtSignal(int)
+    SPACING = 16
+
+    def __init__(self, parent):
+        super().__init__(parent)
+        self.set_position(0, 0)
+
+    def set_position(self, current, total):
+        self.current = current
+        self.total = total
+        self.setVisible(total > 1)
+        if total > 1:
+            self.setToolTip(
+                self.tr(
+                    "{0}/{1} · Scroll or click a dot to switch results"
+                ).format(current, total)
+            )
+            self.reposition()
+            self.update()
+
+    def reposition(self):
+        parent = self.parentWidget()
+        self.count = min(
+            self.total, 10, max(2, (parent.width() - 16) // self.SPACING)
+        )
+        self.first = max(
+            1, min(self.current - self.count // 2, self.total - self.count + 1)
+        )
+        width = self.count * self.SPACING + 8
+        self.setGeometry(
+            (parent.width() - width) // 2, parent.height() - 28, width, 20
+        )
+
+    def paintEvent(self, event):
+        painter = QtGui.QPainter(self)
+        painter.setRenderHint(QtGui.QPainter.RenderHint.Antialiasing)
+        painter.setPen(Qt.PenStyle.NoPen)
+        painter.setBrush(QtGui.QColor(0, 0, 0, 120))
+        painter.drawRoundedRect(self.rect(), 10, 10)
+        for i in range(self.count):
+            index = self.first + i
+            active = index == self.current
+            edge = (i == 0 and index > 1) or (
+                i == self.count - 1 and index < self.total
+            )
+            radius = 4 if active else 2 if edge else 3
+            painter.setBrush(
+                QtGui.QColor(255, 255, 255, 255 if active else 140)
+            )
+            center = QtCore.QPoint(
+                4 + self.SPACING // 2 + i * self.SPACING, 10
+            )
+            painter.drawEllipse(center, radius, radius)
+
+    def mousePressEvent(self, event):
+        if event.button() == Qt.MouseButton.LeftButton:
+            slot = (event.position().x() - 4) // self.SPACING
+            if 0 <= slot < self.count:
+                step = self.first + int(slot) - self.current
+                if step:
+                    self.step_requested.emit(step)
+
+
 class LabelingWidget(LabelDialog):
     """The main widget for labeling images"""
 
@@ -2733,10 +2797,19 @@ class LabelingWidget(LabelDialog):
         thumbnail_image_layout.setContentsMargins(2, 2, 2, 2)
         self.thumbnail_image_label = QLabel()
         self.thumbnail_image_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.generation_dots = GenerationDots(self.thumbnail_image_label)
+        self.generation_dots.step_requested.connect(self.step_generation)
         self.thumbnail_image_label.mousePressEvent = utils.on_thumbnail_click(
             self
         )
         thumbnail_image_layout.addWidget(self.thumbnail_image_label)
+        self.generation_path = None
+        self._generations = {}
+        self.thumbnail_image_label.setSizePolicy(
+            QtWidgets.QSizePolicy.Policy.Ignored,
+            QtWidgets.QSizePolicy.Policy.Preferred,
+        )
+        self.thumbnail_image_label.installEventFilter(self)
         self.thumbnail_container.setLayout(thumbnail_image_layout)
         self.thumbnail_container.hide()
         right_sidebar_layout.addWidget(self.thumbnail_container)
@@ -3630,6 +3703,10 @@ class LabelingWidget(LabelDialog):
 
     def reset_state(self):
         self._remember_shape_locks()
+        self.auto_labeling_widget.button_use_result.setChecked(False)
+        self._generations = {}
+        self.generation_path = None
+        self.thumbnail_container.hide()
         self._zoom_animation.stop()
         if self.filename is not None:
             for orientation, bar in self.scroll_bars.items():
@@ -6720,6 +6797,24 @@ class LabelingWidget(LabelDialog):
         self.canvas_adjustment.raise_()
 
     def eventFilter(self, obj, event):
+        if (
+            obj is getattr(self, "thumbnail_image_label", None)
+            and self.generation_path
+        ):
+            if event.type() == QtCore.QEvent.Type.Resize:
+                self.generation_dots.reposition()
+                QtCore.QTimer.singleShot(0, self.update_thumbnail_pixmap)
+            if event.type() == QtCore.QEvent.Type.Wheel:
+                delta = event.angleDelta().y()
+                if delta:
+                    self.step_generation(-1 if delta > 0 else 1)
+                return True
+            if (
+                event.type() == QtCore.QEvent.Type.MouseButtonPress
+                and event.button() == Qt.MouseButton.LeftButton
+            ):
+                utils.open_image_file(self.generation_path)
+                return True
         if obj is getattr(
             self, "image_tags_widget", None
         ) and event.type() in (
@@ -7865,6 +7960,7 @@ class LabelingWidget(LabelDialog):
     def toggle_auto_labeling_widget(self):
         """Toggle auto labeling widget visibility."""
         if self.auto_labeling_widget.isVisible():
+            self.auto_labeling_widget.button_use_result.setChecked(False)
             self.auto_labeling_widget.hide()
             self.actions.run_all_images.setEnabled(False)
         else:
@@ -7876,6 +7972,9 @@ class LabelingWidget(LabelDialog):
     def new_shapes_from_auto_labeling(self, auto_labeling_result):
         """Apply auto labeling results to the current image."""
         if not self.image or not self.image_path:
+            return
+
+        if getattr(auto_labeling_result, "preview_only", False):
             return
 
         result_image_path = getattr(auto_labeling_result, "image_path", None)
@@ -8279,15 +8378,74 @@ class LabelingWidget(LabelDialog):
                     )
                 )
 
+    def update_generation_canvas(self):
+        enabled = self.auto_labeling_widget.button_use_result.isChecked()
+        self.canvas.generation_pixmap = (
+            self.thumbnail_pixmap if enabled else None
+        )
+        self.canvas.update()
+
+    def step_generation(self, step):
+        if len(self._generations) > 1:
+            paths = list(self._generations)
+            index = self.generation_dots.current - 1
+            self.show_generation(paths[(index + step) % len(paths)])
+
+    def show_generation(self, path):
+        pixmap = QtGui.QPixmap(path)
+        if (
+            pixmap.isNull()
+            or not self.canvas.pixmap
+            or pixmap.size() != self.canvas.pixmap.size()
+        ):
+            self.auto_labeling_widget.on_new_model_status(
+                self.tr("Cannot display generated image: {0}").format(path)
+            )
+            return
+        if self.generation_path != path:
+            self.auto_labeling_widget.edit_text.setText(
+                self._generations[path]
+            )
+        self.generation_path = path
+        self.generation_dots.set_position(
+            list(self._generations).index(path) + 1, len(self._generations)
+        )
+        self.thumbnail_pixmap = pixmap
+        self.thumbnail_image_label.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.thumbnail_container.show()
+        self.update_thumbnail_pixmap()
+        QtCore.QTimer.singleShot(0, self.update_thumbnail_pixmap)
+        self.auto_labeling_widget.button_use_result.setEnabled(True)
+        self.update_generation_canvas()
+        return True
+
     def update_thumbnail_display(self):
+        panel = self.auto_labeling_widget
+        model_config = panel.model_manager.loaded_model_config
+        remote = model_config and model_config.get("type") == "remote_server"
+        if panel.is_generation_model():
+            history = model_config["model"].get_generations(self.filename)
+            if history:
+                if self._generations == history and self.generation_path:
+                    return
+                self._generations = history
+                for path in reversed(history):
+                    if self.show_generation(path):
+                        return
+
+        self._generations = {}
+        self.generation_path = None
+        panel.button_use_result.setChecked(False)
+        panel.button_use_result.setEnabled(False)
         self.thumbnail_pixmap = None
+        self.generation_dots.set_position(0, 0)
         self.thumbnail_image_label.clear()
+        self.thumbnail_image_label.unsetCursor()
         self.thumbnail_container.hide()
 
-        model_config = (
-            self.auto_labeling_widget.model_manager.loaded_model_config
-        )
-        if model_config and model_config.get("type") == "remote_server":
+        if remote:
+            if panel.is_generation_model():
+                return
             thumbnail_path = model_config["model"].get_preview_path(
                 self.filename
             )

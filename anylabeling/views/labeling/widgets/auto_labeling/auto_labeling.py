@@ -32,6 +32,7 @@ from anylabeling.views.labeling.utils.style import (
     get_lineedit_style,
     get_double_spinbox_style,
     get_normal_button_style,
+    get_use_result_button_style,
     get_highlight_button_style,
     get_settings_combo_style,
     get_model_selection_scroll_area_style,
@@ -342,6 +343,23 @@ class AutoLabelingWidget(QWidget):
         # --- Configuration for: button_clear ---
         self.button_clear.setText(self.tr("Clear (b)"))
         self.button_clear.clicked.connect(self.on_clear_clicked)
+
+        self.button_use_result = QPushButton(self.tr("Use Result"))
+        self.button_use_result.setCheckable(True)
+        self.button_use_result.setEnabled(False)
+        self.button_use_result.setToolTip(
+            self.tr(
+                "Show the selected result on the canvas and use it for the next generation."
+            )
+        )
+        self.button_use_result.setStyleSheet(get_use_result_button_style())
+        self.button_use_result.toggled.connect(
+            lambda: self.parent.update_generation_canvas()
+        )
+        self.model_selection.insertWidget(
+            self.model_selection.indexOf(self.button_clear) + 1,
+            self.button_use_result,
+        )
 
         # --- Configuration for: button_finish_object ---
         self.button_finish_object.setText(self.tr("Finish (f)"))
@@ -1024,10 +1042,27 @@ class AutoLabelingWidget(QWidget):
         self.model_manager.set_auto_labeling_marks([{"type": "auto_grid"}])
         self.run_prediction()
 
+    def is_generation_model(self):
+        config = self.model_manager.loaded_model_config
+        return bool(
+            config
+            and config["type"] == "remote_server"
+            and config["model"].image_generation
+        )
+
     def run_vl_prediction(self):
         """Run visual-language prediction"""
         if self.parent.filename is not None and self.edit_text:
-            self.model_manager.set_auto_labeling_marks([])
+            if self.is_generation_model():
+                self.parent.canvas.update_auto_labeling_marks()
+                model = self.model_manager.loaded_model_config["model"]
+                model.generation_input = (
+                    self.parent.generation_path
+                    if self.button_use_result.isChecked()
+                    else None
+                )
+            else:
+                self.model_manager.set_auto_labeling_marks([])
             self.model_manager.predict_shapes_threading(
                 self.parent.image,
                 self.parent.filename,
@@ -1268,6 +1303,8 @@ class AutoLabelingWidget(QWidget):
 
     def hide_labeling_widgets(self):
         """Hide labeling widgets by default"""
+        self.button_use_result.setChecked(False)
+        self.button_use_result.hide()
         widgets = [
             "button_run",
             "button_add_point",
@@ -1322,7 +1359,7 @@ class AutoLabelingWidget(QWidget):
     def on_new_marks(self, marks):
         """Handle new marks"""
         self.model_manager.set_auto_labeling_marks(marks)
-        if self.skip_auto_prediction:
+        if self.skip_auto_prediction or self.is_generation_model():
             return
         if not self.model_manager.loaded_model_config:
             return
@@ -1760,6 +1797,7 @@ class AutoLabelingWidget(QWidget):
             return
 
         model_info = available_models[model_id]
+        self.button_use_result.setVisible(self.is_generation_model())
         widgets_config = model_info.get("widgets", [])
         available_tasks = model_info.get("available_tasks", [])
 

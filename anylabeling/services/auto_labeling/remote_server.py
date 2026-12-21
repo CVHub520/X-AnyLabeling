@@ -6,16 +6,19 @@ import os
 import requests
 import tempfile
 from pathlib import Path
+from time import perf_counter
 
 from PyQt6 import QtCore
 from PyQt6.QtCore import QCoreApplication
 from PyQt6.QtWidgets import QApplication
 
+from anylabeling.config import get_work_directory
 from anylabeling.views.labeling.shape import Shape
 from anylabeling.views.labeling.logger import logger
 from anylabeling.views.labeling.utils.opencv import qt_img_to_rgb_cv_img
 from .model import Model
 from .types import AutoLabelingResult
+from .utils.generation_history import GenerationHistory
 
 
 class RemoteServer(Model):
@@ -62,6 +65,7 @@ class RemoteServer(Model):
 
         self.current_task = None
         self.preview_paths = {}
+        self.generation_input = None
 
         # Segment Anything 3
         self.label = None
@@ -78,10 +82,24 @@ class RemoteServer(Model):
         self.group_id = gid
 
     def set_model_id(self, model_id):
+        self.generation_input = None
         self.current_model_id = model_id
         model_info = self.models_info.get(model_id, {})
         self.classes = model_info.get("classes", [])
         self.filter_classes = model_info.get("filter_classes")
+
+    @property
+    def image_generation(self):
+        info = self.models_info.get(self.current_model_id, {})
+        return info.get("capabilities", {}).get("image_generation") is True
+
+    def _history(self, image_path):
+        return GenerationHistory(
+            get_work_directory(),
+            image_path,
+            self.current_model_id,
+            self.models_info[self.current_model_id],
+        )
 
     def set_task(self, task_id):
         """Set task ID for the current model"""
@@ -177,10 +195,30 @@ class RemoteServer(Model):
             logger.info("Starting video propagation...")
             return self._handle_video_propagation()
 
-        if image_path and os.path.exists(image_path):
-            with open(image_path, "rb") as f:
+        source = image_path
+        history = None
+        if self.image_generation:
+            started = perf_counter()
+            if not image_path:
+                raise RuntimeError("Open a source image before generating.")
+            info = self.models_info[self.current_model_id]
+            if not text_prompt or not text_prompt.strip():
+                raise RuntimeError("Enter a prompt.")
+            if (
+                info.get("generation", {}).get("requires_marks")
+                and not self.marks
+            ):
+                raise RuntimeError("Draw a rectangle before generating.")
+            history = self._history(image_path)
+            parent = self.generation_input
+            if parent:
+                if parent not in history.previews():
+                    raise RuntimeError("Selected generation no longer exists.")
+                source = parent
+        if history or (source and os.path.exists(source)):
+            with open(source, "rb") as f:
                 img_base64 = base64.b64encode(f.read()).decode("utf-8")
-            ext = os.path.splitext(image_path)[1].lower()
+            ext = os.path.splitext(source)[1].lower()
             mime_type = {
                 ".jpg": "image/jpeg",
                 ".jpeg": "image/jpeg",
@@ -211,11 +249,11 @@ class RemoteServer(Model):
         if text_prompt:
             params["text_prompt"] = (
                 text_prompt
-                if self.current_model_id == "wevisone_vl"
+                if history or self.current_model_id == "wevisone_vl"
                 else text_prompt.rstrip(".")
             )
         if self.marks:
-            params["marks"] = self.marks
+            params["marks"] = list(self.marks)
         if self.reset_tracker_flag:
             params["reset_tracker"] = True
             self.reset_tracker_flag = False
@@ -286,6 +324,35 @@ class RemoteServer(Model):
                 params.get("current_task"),
                 os.path.abspath(image_path) if image_path else None,
             )
+            if history:
+                artifacts = data.get("artifacts", [])
+                if (
+                    len(artifacts) != 1
+                    or artifacts[0].get("kind") != "generated"
+                ):
+                    raise RuntimeError("Expected one generated image.")
+                artifact = artifacts[0]
+                content, decoded = self._decode_png(artifact)
+                if decoded.ndim != 3 or decoded.shape[2] != 3:
+                    raise ValueError("Generated images require RGB pixels")
+                path = history.save(
+                    content,
+                    decoded.shape[1],
+                    decoded.shape[0],
+                    parent,
+                    {
+                        "prompt": params["text_prompt"],
+                        "marks": params.get("marks", []),
+                        "parameters": artifact.get("parameters", {}),
+                        "metrics": dict(artifact.get("metrics", {})),
+                    },
+                    started,
+                )
+                logger.info(f"Saved generated image: {path}")
+                result = AutoLabelingResult([], replace=False)
+                result.preview_only = True
+                return result
+
             self.preview_paths.pop(preview_key, None)
             if data.get("artifacts"):
                 output_dir = self._save_artifacts(
@@ -310,9 +377,25 @@ class RemoteServer(Model):
         except (RuntimeError, requests.RequestException):
             raise
         except Exception as e:
+            if history:
+                raise RuntimeError(
+                    f"Could not save generated image: {e}"
+                ) from e
             logger.error(f"Remote server error: {e}")
             self.on_message(f"Remote server error: {e}")
             return AutoLabelingResult([], replace=self.replace)
+
+    @staticmethod
+    def _decode_png(artifact):
+        content = base64.b64decode(artifact["png_base64"], validate=True)
+        if not content.startswith(b"\x89PNG\r\n\x1a\n"):
+            raise ValueError("Invalid PNG image artifact")
+        decoded = cv2.imdecode(
+            np.frombuffer(content, dtype=np.uint8), cv2.IMREAD_UNCHANGED
+        )
+        if decoded is None:
+            raise ValueError("Invalid PNG image artifact")
+        return content, decoded
 
     @staticmethod
     def _save_artifacts(artifacts, image_path):
@@ -322,14 +405,7 @@ class RemoteServer(Model):
             kind = artifact.get("kind")
             if kind not in {"alpha", "mask", "cutout"}:
                 raise ValueError(f"Unsupported image artifact: {kind}")
-            content = base64.b64decode(artifact["png_base64"], validate=True)
-            if not content.startswith(b"\x89PNG\r\n\x1a\n"):
-                raise ValueError("Invalid PNG image artifact")
-            decoded = cv2.imdecode(
-                np.frombuffer(content, dtype=np.uint8), cv2.IMREAD_UNCHANGED
-            )
-            if decoded is None:
-                raise ValueError("Invalid PNG image artifact")
+            content, decoded = RemoteServer._decode_png(artifact)
             images.append((kind, content))
             if kind == "cutout":
                 cutout = decoded
@@ -360,14 +436,33 @@ class RemoteServer(Model):
             (output_dir / "preview.png").write_bytes(encoded.tobytes())
         return output_dir
 
-    def get_preview_path(self, image_path):
-        return self.preview_paths.get(
-            (
-                self.current_model_id,
-                self.current_task,
-                os.path.abspath(image_path) if image_path else None,
-            )
+    def _preview_key(self, image_path):
+        return (
+            self.current_model_id,
+            self.current_task,
+            os.path.abspath(image_path) if image_path else None,
         )
+
+    def get_preview_path(self, image_path):
+        if self.image_generation:
+            return next(reversed(self.get_generations(image_path)), None)
+        return self.preview_paths.get(self._preview_key(image_path))
+
+    def get_generations(self, image_path):
+        if not image_path or not self.image_generation:
+            return {}
+        try:
+            return self._history(image_path).previews()
+        except (
+            OSError,
+            ValueError,
+            KeyError,
+            TypeError,
+            AttributeError,
+        ) as exc:
+            logger.warning(f"Cannot read generation history: {exc}")
+            self.on_message(f"Cannot read generation history: {exc}")
+            return {}
 
     def _handle_video_prompt(self, image_path, text_prompt):
         """Handle video prompt: initialize or reuse session and add prompt.
