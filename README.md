@@ -1,8 +1,10 @@
+<p align="center">
+  <a href="https://www.youtube.com/watch?v=60uvhLwkADg">
+    <img src="assets/resources/video-cover-en.jpg" alt="Watch X-AnyLabeling in action" width="100%" />
+  </a>
+</p>
+
 <div align="center">
-  <p>
-    <a href="https://github.com/CVHub520/X-AnyLabeling/" target="_blank">
-      <img alt="X-AnyLabeling" height="200px" src="anylabeling/resources/images/logo.png"></a>
-  </p>
 
 [English](README.md) | [简体中文](README_zh-CN.md)
 

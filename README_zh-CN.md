@@ -1,8 +1,10 @@
+<p align="center">
+  <a href="https://www.bilibili.com/video/BV1pPUxzjEGT">
+    <img src="assets/resources/video-cover-zh.jpg" alt="观看 X-AnyLabeling 宣传片" width="100%" />
+  </a>
+</p>
+
 <div align="center">
-  <p>
-    <a href="https://github.com/CVHub520/X-AnyLabeling/" target="_blank">
-      <img alt="X-AnyLabeling" height="200px" src="anylabeling/resources/images/logo.png"></a>
-  </p>
 
 [简体中文](README_zh-CN.md) | [English](README.md)
 
