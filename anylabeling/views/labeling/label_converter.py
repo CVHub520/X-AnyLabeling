@@ -1576,7 +1576,10 @@ class LabelConverter:
                 shape["points"], image_width, image_height
             )
             difficult = shape.get("difficult", False)
-            object_elem = ET.SubElement(root, "object")
+            # Only attached to the annotation once a geometry is written, so
+            # shapes this mode can't export don't leave an <object> behind
+            # without a <bndbox>.
+            object_elem = ET.Element("object")
             ET.SubElement(object_elem, "name").text = label
             ET.SubElement(object_elem, "pose").text = "Unspecified"
             ET.SubElement(object_elem, "truncated").text = "0"
@@ -1593,6 +1596,7 @@ class LabelConverter:
                         "Please update your code to accommodate the new four-point mode."
                     )
                     points = rectangle_from_diagonal(points)
+                root.append(object_elem)
                 xmin, ymin, xmax, ymax = self.calculate_bounding_box(points)
                 bndbox = ET.SubElement(object_elem, "bndbox")
                 ET.SubElement(bndbox, "xmin").text = str(int(xmin))
@@ -1603,6 +1607,7 @@ class LabelConverter:
                 if len(points) < 3:
                     continue
                 is_emtpy_file = False
+                root.append(object_elem)
                 xmin, ymin, xmax, ymax = self.calculate_bounding_box(points)
                 bndbox = ET.SubElement(object_elem, "bndbox")
                 ET.SubElement(bndbox, "xmin").text = str(int(xmin))

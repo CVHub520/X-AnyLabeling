@@ -2,6 +2,7 @@ import json
 import os
 import tempfile
 import unittest
+import xml.etree.ElementTree as ET
 from unittest import mock
 
 import cv2
@@ -827,3 +828,59 @@ class TestLabelConverterDotaImport(unittest.TestCase):
                         os.path.join(self.temp_dir.name, "image.json")
                     )
                 )
+
+
+class TestLabelConverterVocExportObjects(unittest.TestCase):
+    def setUp(self):
+        self.temp_dir = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temp_dir.cleanup)
+        self.image_file = os.path.join(self.temp_dir.name, "image.jpg")
+        Image.new("RGB", (100, 50), "white").save(self.image_file)
+        self.label_file = os.path.join(self.temp_dir.name, "image.json")
+        self.output_file = os.path.join(self.temp_dir.name, "image.xml")
+
+    def _export(self, shapes, mode):
+        with open(self.label_file, "w", encoding="utf-8") as handle:
+            json.dump({"shapes": shapes}, handle)
+        LabelConverter().custom_to_voc(
+            self.image_file, self.label_file, self.output_file, mode
+        )
+        return ET.parse(self.output_file).getroot().findall("object")
+
+    def test_shapes_without_geometry_in_mode_are_not_exported(self):
+        shapes = [
+            {
+                "label": "box",
+                "shape_type": "rectangle",
+                "points": [[1, 2], [11, 2], [11, 12], [1, 12]],
+            },
+            {
+                "label": "poly",
+                "shape_type": "polygon",
+                "points": [[1, 2], [11, 2], [11, 12]],
+            },
+            {"label": "pt", "shape_type": "point", "points": [[5, 5]]},
+        ]
+
+        objects = self._export(shapes, "rectangle")
+
+        self.assertEqual([o.findtext("name") for o in objects], ["box"])
+        self.assertTrue(all(o.find("bndbox") is not None for o in objects))
+
+    def test_polygon_with_too_few_points_is_not_exported(self):
+        shapes = [
+            {
+                "label": "line",
+                "shape_type": "polygon",
+                "points": [[1, 2], [11, 2]],
+            },
+            {
+                "label": "poly",
+                "shape_type": "polygon",
+                "points": [[1, 2], [11, 2], [11, 12]],
+            },
+        ]
+
+        objects = self._export(shapes, "polygon")
+
+        self.assertEqual([o.findtext("name") for o in objects], ["poly"])
