@@ -827,3 +827,50 @@ class TestLabelConverterDotaImport(unittest.TestCase):
                         os.path.join(self.temp_dir.name, "image.json")
                     )
                 )
+
+
+class TestLabelConverterMotImport(unittest.TestCase):
+    def setUp(self):
+        self.temp_dir = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temp_dir.cleanup)
+        self.images = os.path.join(self.temp_dir.name, "img1")
+        os.makedirs(self.images)
+        Image.new("RGB", (200, 100), "white").save(
+            os.path.join(self.images, "000001.jpg")
+        )
+        self.classes_file = os.path.join(self.temp_dir.name, "classes.txt")
+        with open(self.classes_file, "w", encoding="utf-8") as handle:
+            handle.write("person\n")
+
+    def _import(self, text):
+        gt_file = os.path.join(self.temp_dir.name, "gt.txt")
+        with open(gt_file, "w", encoding="utf-8") as handle:
+            handle.write(text)
+        LabelConverter(classes_file=self.classes_file).mot_to_custom(
+            gt_file, self.images, self.images
+        )
+        with open(
+            os.path.join(self.images, "000001.json"), encoding="utf-8"
+        ) as handle:
+            return json.load(handle)["shapes"]
+
+    def test_integer_boxes_stay_integers(self):
+        shapes = self._import("1,3,10,20,30,40,1,0,1\n")
+
+        self.assertEqual(
+            shapes[0]["points"], [[10, 20], [40, 20], [40, 60], [10, 60]]
+        )
+        self.assertEqual(shapes[0]["group_id"], 3)
+
+    def test_fractional_boxes_are_imported(self):
+        shapes = self._import("1,3,10.5,20.25,30,40.75,1,0,1\n")
+
+        self.assertEqual(
+            shapes[0]["points"],
+            [[10.5, 20.25], [40.5, 20.25], [40.5, 61.0], [10.5, 61.0]],
+        )
+
+    def test_blank_lines_are_skipped(self):
+        shapes = self._import("\n1,3,10,20,30,40,1,0,1\n\n")
+
+        self.assertEqual(len(shapes), 1)
