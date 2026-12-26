@@ -1,3 +1,7 @@
+from .ort_dlls import preload_onnxruntime_dlls
+
+preload_onnxruntime_dlls()
+
 _CUSTOM_MODELS = [
     "remote_server",
     "florence2",

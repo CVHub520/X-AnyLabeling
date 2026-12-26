@@ -69,6 +69,21 @@ class GroundingDINOBase:
         return caption
 
     @staticmethod
+    def _compile_tokenizer(tokenizer: Tokenizer):
+        """
+        Return a tokenizer that can encode and decode.
+
+        From tokenizers 1.0, `Tokenizer` only holds the settings, and
+        `encode`/`decode` live on the `CompiledTokenizer` that
+        `Tokenizer.compile()` returns. Older versions have no `compile()`
+        and encode directly.
+        """
+        compile_fn = getattr(tokenizer, "compile", None)
+        if callable(compile_fn) and not hasattr(tokenizer, "encode"):
+            return compile_fn()
+        return tokenizer
+
+    @staticmethod
     def get_tokenlizer(text_encoder_type: str) -> Tokenizer:
         """
         Load tokenizer for text encoder.
@@ -88,7 +103,7 @@ class GroundingDINOBase:
             tokenizer_resource = files(configs.bert).joinpath(cfg_name)
             tokenizer_json = tokenizer_resource.read_text(encoding="utf-8")
             tokenizer = Tokenizer.from_str(tokenizer_json)
-            return tokenizer
+            return GroundingDINOBase._compile_tokenizer(tokenizer)
         except Exception as e:
             logger.error(f"Error loading tokenizer: {e}")
 
@@ -97,7 +112,7 @@ class GroundingDINOBase:
             tokenizer_path = os.path.join(bert_dir, cfg_name)
             if os.path.exists(tokenizer_path):
                 tokenizer = Tokenizer.from_file(tokenizer_path)
-                return tokenizer
+                return GroundingDINOBase._compile_tokenizer(tokenizer)
             else:
                 logger.error(f"Tokenizer file not found: {tokenizer_path}")
                 return None
