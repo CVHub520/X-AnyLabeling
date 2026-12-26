@@ -563,6 +563,15 @@ class LabelConverter:
             logger.error(e)
 
     @staticmethod
+    def _parse_number(text):
+        """Parse an int when the text is integral, otherwise a float."""
+        text = text.strip()
+        try:
+            return int(text)
+        except ValueError:
+            return float(text)
+
+    @staticmethod
     def read_lines(file_path: str, encoding: str = "utf-8") -> List[str]:
         if encoding.lower().replace("_", "-") in {"utf-8", "utf8"}:
             encoding = "utf-8-sig"
@@ -1086,16 +1095,17 @@ class LabelConverter:
 
     def mot_to_custom(self, input_file, output_path, image_path):
         with open(input_file, "r", encoding="utf-8") as f:
-            mot_data = [line.strip().split(",") for line in f]
+            mot_data = [line.strip().split(",") for line in f if line.strip()]
 
         data_to_shape = {}
         for data in mot_data:
             frame_id = int(data[0])
             group_id = int(data[1])
-            xmin = int(data[2])
-            ymin = int(data[3])
-            xmax = int(data[4]) + xmin
-            ymax = int(data[5]) + ymin
+            # Detectors write fractional pixel values, e.g. "1359.1,413.27"
+            xmin = self._parse_number(data[2])
+            ymin = self._parse_number(data[3])
+            xmax = self._parse_number(data[4]) + xmin
+            ymax = self._parse_number(data[5]) + ymin
             label = self.classes[int(data[7])]
             info = [label, xmin, ymin, xmax, ymax, group_id]
             if frame_id not in data_to_shape:
