@@ -19,13 +19,19 @@ Open the `Data` tab and select `Classify`, `Detect`, `OBB`, `Segment`, or `Pose`
 
 <img src=".data/tab_data.png" width="100%" />
 
-X-AnyLabeling currently supports two ways to prepare data for training:
+X-AnyLabeling automatically determines the data source from the `Data` field on the `Config` tab. There is no separate mode selector.
 
 a. **Workspace data**
 
 Use this mode when annotations are managed by X-AnyLabeling.
 
 Load the image directory in the main interface or click `Load Images` in the training window. The `Data` tab displays the class and annotation summary for the current workspace.
+
+For `Detect`, `OBB`, `Segment`, and `Pose`, click `Next` and select a YAML file in `Config` → `Data` that lists only your annotation classes. Omit `path`, `train`, `val`, and `test`. For example, if your labels are `person` and `car`, use this `classes.yaml`:
+
+```yaml
+names: [person, car]
+```
 
 When training starts, X-AnyLabeling converts the current annotations and creates a timestamped dataset snapshot. Images are linked when supported and copied as a fallback. Changes made in the labeling interface after training starts are used by the next run, not the active run.
 
