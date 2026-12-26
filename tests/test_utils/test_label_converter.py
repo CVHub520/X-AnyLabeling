@@ -827,3 +827,70 @@ class TestLabelConverterDotaImport(unittest.TestCase):
                         os.path.join(self.temp_dir.name, "image.json")
                     )
                 )
+
+
+class TestLabelConverterYoloImportBlankLines(unittest.TestCase):
+    def setUp(self):
+        self.temp_dir = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temp_dir.cleanup)
+        self.image_file = os.path.join(self.temp_dir.name, "image.jpg")
+        Image.new("RGB", (100, 50), "white").save(self.image_file)
+        self.classes_file = os.path.join(self.temp_dir.name, "classes.txt")
+        with open(self.classes_file, "w", encoding="utf-8") as handle:
+            handle.write("cat\n")
+        self.label_file = os.path.join(self.temp_dir.name, "image.txt")
+        self.output_file = os.path.join(self.temp_dir.name, "image.json")
+
+    def _shapes(self, method, text, *args, **kwargs):
+        with open(self.label_file, "w", encoding="utf-8") as handle:
+            handle.write(text)
+        getattr(LabelConverter(**kwargs), method)(
+            self.label_file, self.output_file, self.image_file, *args
+        )
+        with open(self.output_file, "r", encoding="utf-8") as handle:
+            return json.load(handle)["shapes"]
+
+    def test_hbb_skips_blank_lines(self):
+        shapes = self._shapes(
+            "yolo_to_custom",
+            "\n0 0.5 0.5 0.2 0.2\n\n  \n",
+            "hbb",
+            classes_file=self.classes_file,
+        )
+        self.assertEqual(len(shapes), 1)
+        self.assertEqual(shapes[0]["label"], "cat")
+
+    def test_seg_skips_blank_lines_and_repeated_spaces(self):
+        shapes = self._shapes(
+            "yolo_to_custom",
+            "0  0.1 0.2\t0.5 0.2 0.5 0.8\n\n",
+            "seg",
+            classes_file=self.classes_file,
+        )
+        self.assertEqual(len(shapes), 1)
+        self.assertEqual(
+            shapes[0]["points"], [[10.0, 10.0], [50.0, 10.0], [50.0, 40.0]]
+        )
+
+    def test_obb_skips_blank_lines(self):
+        shapes = self._shapes(
+            "yolo_obb_to_custom",
+            "0 0.1 0.2 0.5 0.2 0.5 0.8 0.1 0.8\n\n",
+            classes_file=self.classes_file,
+        )
+        self.assertEqual(len(shapes), 1)
+        self.assertEqual(shapes[0]["shape_type"], "rotation")
+
+    def test_pose_skips_blank_lines(self):
+        cfg_file = os.path.join(self.temp_dir.name, "pose.yaml")
+        with open(cfg_file, "w", encoding="utf-8") as handle:
+            handle.write("has_visible: true\nclasses:\n  cat: [nose]\n")
+        shapes = self._shapes(
+            "yolo_pose_to_custom",
+            "\n0 0.5 0.5 0.2 0.2 0.5 0.5 2\n\n",
+            pose_cfg_file=cfg_file,
+        )
+        self.assertEqual(
+            [s["shape_type"] for s in shapes], ["rectangle", "point"]
+        )
+        self.assertEqual({s["group_id"] for s in shapes}, {0})

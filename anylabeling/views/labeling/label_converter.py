@@ -593,7 +593,9 @@ class LabelConverter:
         lines = self.read_lines(input_file)
         img_w, img_h = self.get_image_size(image_file)
         for line in lines:
-            line = line.strip().split(" ")
+            line = line.split()
+            if not line:
+                continue
             class_index = int(line[0])
             label = self.classes[class_index]
             shape_type = "rotation"
@@ -634,8 +636,8 @@ class LabelConverter:
         lines = self.read_lines(input_file)
         img_w, img_h = self.get_image_size(image_file)
         classes = list(self.pose_classes.keys())
-        for i, line in enumerate(lines):
-            line = line.strip().split(" ")
+        rows = [line.split() for line in lines]
+        for i, line in enumerate(row for row in rows if row):
             class_index = int(line[0])
             label = classes[class_index]
             # Add rectangle info
@@ -701,7 +703,9 @@ class LabelConverter:
         img_w, img_h = self.get_image_size(image_file)
         image_size = np.array([img_w, img_h], np.float64)
         for line in lines:
-            line = line.strip().split(" ")
+            line = line.split()
+            if not line:
+                continue
             class_index = int(line[0])
             label = self.classes[class_index]
             if mode == "hbb":
