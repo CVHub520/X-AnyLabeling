@@ -174,6 +174,57 @@ class TestLabelConverterPoseExport(unittest.TestCase):
                 "0 0.25 0.4 0.5 0.8 0.25 0.4 2 0 0 0\n",
             )
 
+    def _export_coco_ignore(self, shapes):
+        label_file = os.path.join(self.temp_dir.name, "image.json")
+        with open(label_file, "w", encoding="utf-8") as f:
+            json.dump(
+                {
+                    "imagePath": "image.jpg",
+                    "imageWidth": 100,
+                    "imageHeight": 50,
+                    "shapes": shapes,
+                },
+                f,
+            )
+        self.converter.custom_to_coco(
+            ["image.jpg"], self.temp_dir.name, self.temp_dir.name, "pose"
+        )
+        output_file = os.path.join(self.temp_dir.name, "coco_keypoints.json")
+        with open(output_file, "r", encoding="utf-8") as f:
+            annotations = json.load(f)["annotations"]
+        return [annotation["ignore"] for annotation in annotations]
+
+    @staticmethod
+    def _pose_instance(group_id, box_difficult, nose_difficult):
+        return [
+            {
+                "label": "person",
+                "shape_type": "rectangle",
+                "points": [[0, 0], [50, 0], [50, 40], [0, 40]],
+                "group_id": group_id,
+                "difficult": box_difficult,
+            },
+            {
+                "label": "nose",
+                "shape_type": "point",
+                "points": [[25, 20]],
+                "group_id": group_id,
+                "difficult": nose_difficult,
+            },
+        ]
+
+    def test_coco_pose_ignore_is_not_set_by_occluded_keypoint(self):
+        shapes = self._pose_instance(1, False, False)
+        shapes += self._pose_instance(2, False, True)
+
+        self.assertEqual(self._export_coco_ignore(shapes), [0, 0])
+
+    def test_coco_pose_ignore_follows_each_box(self):
+        shapes = self._pose_instance(1, True, False)
+        shapes += self._pose_instance(2, False, False)
+
+        self.assertEqual(self._export_coco_ignore(shapes), [1, 0])
+
 
 class TestLabelConverterObbBounds(unittest.TestCase):
 

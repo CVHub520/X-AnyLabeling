@@ -1717,9 +1717,9 @@ class LabelConverter:
                                 points = rectangle_from_diagonal(points)
                             pose_data[group_id]["rectangle"] = points
                             pose_data[group_id]["box_label"] = label
+                            pose_data[group_id]["difficult"] = difficult
                         else:
                             x, y = points[0]
-                            difficult = shape.get("difficult", False)
                             visible = 1 if difficult is True else 2
                             pose_data[group_id]["keypoints"][label] = [
                                 x,
@@ -1837,7 +1837,7 @@ class LabelConverter:
                         "iscrowd": 0,
                         "keypoints": keypoints,
                         "num_keypoints": num_keypoints,
-                        "ignore": int(difficult),
+                        "ignore": int(data["difficult"]),
                         "segmentation": [],
                     }
                     coco_data["annotations"].append(annotation)
