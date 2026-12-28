@@ -1016,7 +1016,7 @@ class RemoteServer(Model):
                                 ),
                             )
                             saved_count += 1
-                except (ValueError, KeyError) as e:
+                except Exception as e:
                     logger.warning(
                         f"Error processing frame {frame_idx_str}: {e}"
                     )

@@ -17,6 +17,7 @@ from PyQt6.QtWidgets import (
     QSpinBox,
     QPushButton,
     QDialogButtonBox,
+    QPlainTextEdit,
     QApplication,
 )
 
@@ -29,10 +30,11 @@ from anylabeling.services.auto_labeling import (
     _BATCH_PROCESSING_VIDEO_MODELS,
     _SKIP_DET_MODELS,
 )
+from anylabeling.services.auto_labeling.types import AutoLabelingResult
 from anylabeling.views.labeling.logger import logger
 from anylabeling.views.labeling.schema import IMAGE_TAGS_FIELD
 from anylabeling.views.labeling.shape import Shape
-from anylabeling.views.labeling.utils._io import io_open
+from anylabeling.views.labeling.utils._io import atomic_write_json, io_open
 from anylabeling.views.labeling.utils.image_tags import normalize_image_tags
 from anylabeling.views.labeling.utils.qt import new_icon_path
 from anylabeling.views.labeling.utils.style import get_dialog_style
@@ -347,10 +349,136 @@ def load_existing_shapes(image_file):
         return None
 
 
-def finish_processing(self, progress_dialog):
+class BatchFailureDialog(QDialog):
+    """Show which images failed during batch processing."""
+
+    def __init__(
+        self,
+        failures: list[tuple[str, str]],
+        succeeded_count: int,
+        parent: QDialog | None = None,
+        allow_retry: bool = False,
+    ) -> None:
+        """Initialize the dialog.
+
+        Args:
+            failures (list[tuple[str, str]]): Failed image paths paired with
+                their error messages.
+            succeeded_count (int): Number of images processed successfully.
+            parent: Parent widget.
+            allow_retry (bool, optional): Whether to offer retrying the
+                failed images. Defaults to False.
+        """
+        super().__init__(parent)
+        self.failures = list(failures)
+        self.allow_retry = allow_retry
+        self.retry_requested = False
+        self.setWindowTitle(self.tr("Batch Processing Finished"))
+        self.setMinimumWidth(520)
+        self.setStyleSheet(get_dialog_style())
+
+        layout = QVBoxLayout(self)
+        summary = QLabel(
+            self.tr("Succeeded: %d, Failed: %d")
+            % (succeeded_count, len(self.failures))
+        )
+        layout.addWidget(summary)
+
+        details = QPlainTextEdit(self)
+        details.setReadOnly(True)
+        details.setMinimumHeight(140)
+        details.setPlainText(
+            "\n".join(
+                f"{image_file} — {reason}"
+                for image_file, reason in self.failures
+            )
+        )
+        layout.addWidget(details)
+
+        buttons = QHBoxLayout()
+        copy_button = QPushButton(self.tr("Copy"), self)
+        copy_button.clicked.connect(
+            lambda: QApplication.clipboard().setText(details.toPlainText())
+        )
+        buttons.addWidget(copy_button)
+        buttons.addStretch(1)
+        if self.allow_retry:
+            retry_button = QPushButton(self.tr("Retry Failed"), self)
+            retry_button.clicked.connect(self._request_retry)
+            buttons.addWidget(retry_button)
+        close_button = QPushButton(self.tr("Close"), self)
+        close_button.clicked.connect(self.reject)
+        buttons.addWidget(close_button)
+        layout.addLayout(buttons)
+
+    def _request_retry(self) -> None:
+        """Close the dialog and mark that the failed images should rerun."""
+        self.retry_requested = True
+        self.accept()
+
+
+def _supports_batch_retry(self) -> bool:
+    """Return whether the loaded model uses the threaded batch loop.
+
+    Args:
+        self: Labeling widget running the batch.
+
+    Returns:
+        bool: True if only failed images can be re-run through the threaded
+            batch processing path.
+    """
+    widget = getattr(self, "auto_labeling_widget", None)
+    manager = getattr(widget, "model_manager", None)
+    model_config = getattr(manager, "loaded_model_config", None)
+    if not model_config:
+        return False
+    model_type = model_config.get("type", "")
+    if model_type in _BATCH_PROCESSING_VIDEO_MODELS:
+        return False
+    if model_type == "remote_server":
+        model = model_config.get("model")
+        mode = (
+            model.get_batch_processing_mode()
+            if hasattr(model, "get_batch_processing_mode")
+            else "default"
+        )
+        if mode == "video":
+            return False
+    return True
+
+
+def finish_processing(
+    self,
+    progress_dialog,
+    failures: list[tuple[str, str]] | None = None,
+) -> None:
+    """Finish batch processing and report the result.
+
+    Args:
+        self: Labeling widget running the batch.
+        progress_dialog: Progress dialog to close.
+        failures (list[tuple[str, str]] | None, optional): Failed image paths
+            paired with their error messages. Defaults to None (no failures).
+    """
+    failures = list(failures or [])
     if not getattr(self, "_batch_processing_active", False):
         progress_dialog.close()
         return
+
+    task_images = getattr(self, "_batch_image_list", None)
+    if task_images is not None:
+        total_count = len(task_images)
+    else:
+        total_count = max(
+            getattr(self, "_batch_end_index", 0)
+            - getattr(self, "_batch_start_index", 0),
+            0,
+        )
+    retry_state = {
+        "text_prompt": getattr(self, "text_prompt", ""),
+        "run_tracker": getattr(self, "run_tracker", False),
+        "current_index": getattr(self, "current_index", None),
+    }
 
     try:
         target_file = self.image_list[self.current_index]
@@ -367,12 +495,51 @@ def finish_processing(self, progress_dialog):
         _reset_batch_processing_state(self)
         progress_dialog.close()
 
+    if failures:
+        self._batch_retry_state = retry_state
+        dialog = BatchFailureDialog(
+            failures,
+            succeeded_count=max(total_count - len(failures), 0),
+            parent=self,
+            allow_retry=_supports_batch_retry(self),
+        )
+        dialog.exec()
+        if dialog.retry_requested:
+            retry_failed_images(self, failures)
+        return
+
     popup = Popup(
         self.tr("Processing completed successfully!"),
         self,
         icon=new_icon_path("copy-green", "svg"),
     )
     popup.show_popup(self, position="center")
+
+
+def retry_failed_images(self, failures: list[tuple[str, str]]) -> None:
+    """Retry only the images that failed in the previous batch run.
+
+    Args:
+        self: Labeling widget running the batch.
+        failures (list[tuple[str, str]]): Failed image paths paired with
+            their error messages from the previous run.
+    """
+    if getattr(self, "_batch_processing_active", False):
+        logger.warning("Batch processing is already running.")
+        return
+    image_files = [image_file for image_file, _ in failures]
+    if not image_files:
+        return
+    state = getattr(self, "_batch_retry_state", {}) or {}
+    self._batch_image_list = image_files
+    self._batch_start_index = 0
+    self._batch_end_index = len(image_files)
+    self.image_index = 0
+    if state.get("current_index") is not None:
+        self.current_index = state["current_index"]
+    self.text_prompt = state.get("text_prompt", "")
+    self.run_tracker = state.get("run_tracker", False)
+    _start_batch_processing(self)
 
 
 def cancel_operation(self):
@@ -406,107 +573,109 @@ def _reset_auto_labeling_tracker(self):
     model_manager.set_auto_labeling_reset_tracker()
 
 
-def save_auto_labeling_result(self, image_file, auto_labeling_result):
-    try:
-        label_file = osp.splitext(image_file)[0] + ".json"
-        if self.output_dir:
-            label_file = osp.join(self.output_dir, osp.basename(label_file))
+def save_auto_labeling_result(
+    self, image_file: str, auto_labeling_result: AutoLabelingResult
+) -> None:
+    """Save an auto-labeling result to the annotation file.
 
-        if auto_labeling_result is None:
-            new_shapes = []
-            new_description = ""
-            new_tags = None
-            new_flags = None
-            replace = True
-        else:
+    Args:
+        self: Labeling widget providing ``output_dir`` and ``_config``.
+        image_file (str): Image file path the result belongs to.
+        auto_labeling_result (AutoLabelingResult): Model prediction result.
+
+    Raises:
+        TypeError: If ``auto_labeling_result`` is not an
+            :class:`AutoLabelingResult`.
+        OSError: If the annotation file cannot be written.
+    """
+    if not isinstance(auto_labeling_result, AutoLabelingResult):
+        raise TypeError(
+            "Invalid auto labeling result: "
+            f"{type(auto_labeling_result).__name__}"
+        )
+
+    label_file = osp.splitext(image_file)[0] + ".json"
+    if self.output_dir:
+        label_file = osp.join(self.output_dir, osp.basename(label_file))
+
+    if (
+        self._config.get("canvas", {})
+        .get("rotation", {})
+        .get("reset_out_of_bounds", False)
+    ):
+        image_width, image_height = get_image_size(image_file)
+        for shape in auto_labeling_result.shapes:
+            shape.reset_rotation_within_bounds(image_width, image_height)
+    new_shapes = [shape.to_dict() for shape in auto_labeling_result.shapes]
+    new_description = auto_labeling_result.description
+    new_tags = getattr(auto_labeling_result, "tags", None)
+    new_flags = getattr(auto_labeling_result, "flags", None)
+    replace = auto_labeling_result.replace
+
+    if osp.exists(label_file):
+        with io_open(label_file, "r") as f:
+            data = json.load(f)
+
+        if replace:
             if (
-                self._config.get("canvas", {})
-                .get("rotation", {})
-                .get("reset_out_of_bounds", False)
-            ):
-                image_width, image_height = get_image_size(image_file)
-                for shape in auto_labeling_result.shapes:
-                    shape.reset_rotation_within_bounds(
-                        image_width, image_height
-                    )
-            new_shapes = [
-                shape.to_dict() for shape in auto_labeling_result.shapes
-            ]
-            new_description = auto_labeling_result.description
-            new_tags = getattr(auto_labeling_result, "tags", None)
-            new_flags = getattr(auto_labeling_result, "flags", None)
-            replace = auto_labeling_result.replace
-
-        if osp.exists(label_file):
-            with io_open(label_file, "r") as f:
-                data = json.load(f)
-
-            if replace:
-                if (
-                    data["shapes"] != new_shapes
-                    or data.get("description", "") != new_description
-                ):
-                    data["checked"] = False
-                data["shapes"] = new_shapes
-                data["description"] = new_description
-            else:
-                if new_shapes or new_description:
-                    data["checked"] = False
-                data["shapes"].extend(new_shapes)
-                if "description" in data:
-                    data["description"] += new_description
-                else:
-                    data["description"] = new_description
-            if new_tags is not None:
-                tags = normalize_image_tags(
-                    new_tags, f"auto labeling result for {image_file}"
-                )
-                if data.get(IMAGE_TAGS_FIELD) != tags:
-                    data["checked"] = False
-                data[IMAGE_TAGS_FIELD] = tags
-        else:
-            if self._config["store_data"]:
-                with open(image_file, "rb") as f:
-                    image_data = f.read()
-                image_data = base64.b64encode(image_data).decode("utf-8")
-            else:
-                image_data = None
-
-            image_path = osp.basename(image_file)
-            image_width, image_height = get_image_size(image_file)
-
-            data = {
-                "version": __version__,
-                "flags": {},
-                "checked": False,
-                "shapes": new_shapes,
-                "imagePath": image_path,
-                "imageData": image_data,
-                "imageHeight": image_height,
-                "imageWidth": image_width,
-                "description": new_description,
-            }
-            if new_tags is not None:
-                data[IMAGE_TAGS_FIELD] = normalize_image_tags(
-                    new_tags, f"auto labeling result for {image_file}"
-                )
-
-        if new_flags is not None:
-            flags = data.setdefault("flags", {})
-            if any(
-                key not in flags or flags[key] != value
-                for key, value in new_flags.items()
+                data["shapes"] != new_shapes
+                or data.get("description", "") != new_description
             ):
                 data["checked"] = False
-            flags.update(new_flags)
+            data["shapes"] = new_shapes
+            data["description"] = new_description
+        else:
+            if new_shapes or new_description:
+                data["checked"] = False
+            data["shapes"].extend(new_shapes)
+            if "description" in data:
+                data["description"] += new_description
+            else:
+                data["description"] = new_description
+        if new_tags is not None:
+            tags = normalize_image_tags(
+                new_tags, f"auto labeling result for {image_file}"
+            )
+            if data.get(IMAGE_TAGS_FIELD) != tags:
+                data["checked"] = False
+            data[IMAGE_TAGS_FIELD] = tags
+    else:
+        if self._config["store_data"]:
+            with open(image_file, "rb") as f:
+                image_data = f.read()
+            image_data = base64.b64encode(image_data).decode("utf-8")
+        else:
+            image_data = None
 
-        with io_open(label_file, "w") as f:
-            json.dump(data, f, ensure_ascii=False, indent=2)
+        image_path = osp.basename(image_file)
+        image_width, image_height = get_image_size(image_file)
 
-    except Exception as e:
-        logger.error(
-            f"Failed to save auto labeling result for image file '{image_file}': {str(e)}"
-        )
+        data = {
+            "version": __version__,
+            "flags": {},
+            "checked": False,
+            "shapes": new_shapes,
+            "imagePath": image_path,
+            "imageData": image_data,
+            "imageHeight": image_height,
+            "imageWidth": image_width,
+            "description": new_description,
+        }
+        if new_tags is not None:
+            data[IMAGE_TAGS_FIELD] = normalize_image_tags(
+                new_tags, f"auto labeling result for {image_file}"
+            )
+
+    if new_flags is not None:
+        flags = data.setdefault("flags", {})
+        if any(
+            key not in flags or flags[key] != value
+            for key, value in new_flags.items()
+        ):
+            data["checked"] = False
+        flags.update(new_flags)
+
+    atomic_write_json(label_file, data)
 
 
 class BatchProcessingThread(QThread):
@@ -532,8 +701,43 @@ class BatchProcessingThread(QThread):
         self.text_prompt = text_prompt
         self.run_tracker = run_tracker
         self.skip_detection = skip_detection
+        self.failures = []
 
-    def run(self):
+    def _predict(self, image_file: str) -> AutoLabelingResult | None:
+        """Run the loaded model on one image in batch mode.
+
+        Args:
+            image_file (str): Image file path to process.
+
+        Returns:
+            AutoLabelingResult | None: Raw model result.
+        """
+        manager = self.app.auto_labeling_widget.model_manager
+        if self.text_prompt:
+            return manager.predict_shapes(
+                self.app.image,
+                image_file,
+                text_prompt=self.text_prompt,
+                batch=True,
+            )
+        if self.run_tracker:
+            return manager.predict_shapes(
+                self.app.image,
+                image_file,
+                run_tracker=self.run_tracker,
+                batch=True,
+            )
+        existing_shapes = None
+        if self.model_type in _SKIP_DET_MODELS and self.skip_detection:
+            existing_shapes = load_existing_shapes(image_file)
+        return manager.predict_shapes(
+            self.app.image,
+            image_file,
+            batch=True,
+            existing_shapes=existing_shapes,
+        )
+
+    def run(self) -> None:
         total_images = len(self.image_list)
         start_index = self.image_index
         image_count = total_images - start_index
@@ -543,37 +747,18 @@ class BatchProcessingThread(QThread):
                 and not self.app.cancel_processing
             ):
                 image_file = self.image_list[self.image_index]
-
-                if self.text_prompt:
-                    result = self.app.auto_labeling_widget.model_manager.predict_shapes(
-                        self.app.image,
-                        image_file,
-                        text_prompt=self.text_prompt,
-                        batch=True,
+                try:
+                    result = self._predict(image_file)
+                    save_auto_labeling_result(self.app, image_file, result)
+                except Exception as e:
+                    logger.error(
+                        f"Failed to process image '{image_file}': {e}"
                     )
-                elif self.run_tracker:
-                    result = self.app.auto_labeling_widget.model_manager.predict_shapes(
-                        self.app.image,
-                        image_file,
-                        run_tracker=self.run_tracker,
-                        batch=True,
+                    self.failures.append(
+                        (image_file, str(e) or type(e).__name__)
                     )
-                else:
-                    existing_shapes = None
-                    if (
-                        self.model_type in _SKIP_DET_MODELS
-                        and self.skip_detection
-                    ):
-                        existing_shapes = load_existing_shapes(image_file)
-                    result = self.app.auto_labeling_widget.model_manager.predict_shapes(
-                        self.app.image,
-                        image_file,
-                        batch=True,
-                        existing_shapes=existing_shapes,
-                    )
-
-                save_auto_labeling_result(self.app, image_file, result)
-                self.image_index += 1
+                finally:
+                    self.image_index += 1
                 completed = self.image_index - start_index
                 self.progress_updated.emit(
                     completed,
@@ -651,74 +836,82 @@ def process_next_image(self, progress_dialog, batch=True):
 
         self._batch_thread.progress_updated.connect(_on_progress)
         self._batch_thread.processing_finished.connect(
-            lambda: finish_processing(self, progress_dialog)
+            lambda: finish_processing(
+                self, progress_dialog, self._batch_thread.failures
+            )
         )
         self._batch_thread.error_occurred.connect(_on_error)
         self._batch_thread.start()
         return
 
+    failures = []
     try:
         while (self.image_index < total_images) and (
             not self.cancel_processing
         ):
             image_file = self.image_list[self.image_index]
-
-            batch_processing_mode = "default"
-            if model_type == "remote_server":
-                batch_processing_mode = model.get_batch_processing_mode()
-                if batch_processing_mode == "video":
-                    model._widget = self
+            try:
+                batch_processing_mode = "default"
+                if model_type == "remote_server":
+                    batch_processing_mode = model.get_batch_processing_mode()
+                    if batch_processing_mode == "video":
+                        model._widget = self
+                        self.filename = image_file
+                        self.load_file(self.filename)
+                        batch = False
+                elif model_type in _BATCH_PROCESSING_VIDEO_MODELS:
                     self.filename = image_file
                     self.load_file(self.filename)
                     batch = False
-            elif model_type in _BATCH_PROCESSING_VIDEO_MODELS:
-                self.filename = image_file
-                self.load_file(self.filename)
-                batch = False
 
-            if self.text_prompt:
-                auto_labeling_result = (
-                    self.auto_labeling_widget.model_manager.predict_shapes(
-                        self.image,
-                        image_file,
-                        text_prompt=self.text_prompt,
-                        batch=batch,
+                if self.text_prompt:
+                    auto_labeling_result = (
+                        self.auto_labeling_widget.model_manager.predict_shapes(
+                            self.image,
+                            image_file,
+                            text_prompt=self.text_prompt,
+                            batch=batch,
+                        )
                     )
-                )
-            elif self.run_tracker:
-                auto_labeling_result = (
-                    self.auto_labeling_widget.model_manager.predict_shapes(
-                        self.image,
-                        image_file,
-                        run_tracker=self.run_tracker,
-                        batch=batch,
+                elif self.run_tracker:
+                    auto_labeling_result = (
+                        self.auto_labeling_widget.model_manager.predict_shapes(
+                            self.image,
+                            image_file,
+                            run_tracker=self.run_tracker,
+                            batch=batch,
+                        )
                     )
-                )
-                if batch_processing_mode == "video":
-                    logger.info("Video propagation completed, breaking loop")
-                    self.image_index = total_images
-                    break
-            else:
-                existing_shapes = None
-                if (
-                    model_type in _SKIP_DET_MODELS
-                    and self.auto_labeling_widget.button_skip_detection.isChecked()
-                ):
-                    existing_shapes = load_existing_shapes(image_file)
+                    if batch_processing_mode == "video":
+                        logger.info(
+                            "Video propagation completed, breaking loop"
+                        )
+                        self.image_index = total_images
+                        break
+                else:
+                    existing_shapes = None
+                    if (
+                        model_type in _SKIP_DET_MODELS
+                        and self.auto_labeling_widget.button_skip_detection.isChecked()
+                    ):
+                        existing_shapes = load_existing_shapes(image_file)
 
-                auto_labeling_result = (
-                    self.auto_labeling_widget.model_manager.predict_shapes(
-                        self.image,
-                        image_file,
-                        batch=batch,
-                        existing_shapes=existing_shapes,
+                    auto_labeling_result = (
+                        self.auto_labeling_widget.model_manager.predict_shapes(
+                            self.image,
+                            image_file,
+                            batch=batch,
+                            existing_shapes=existing_shapes,
+                        )
                     )
-                )
 
-            if batch:
-                save_auto_labeling_result(
-                    self, image_file, auto_labeling_result
-                )
+                if batch:
+                    save_auto_labeling_result(
+                        self, image_file, auto_labeling_result
+                    )
+            except Exception as e:
+                logger.error(f"Failed to process image '{image_file}': {e}")
+                failures.append((image_file, str(e) or type(e).__name__))
 
             self.image_index += 1
             completed = self.image_index - self._batch_start_index
@@ -728,7 +921,7 @@ def process_next_image(self, progress_dialog, batch=True):
             )
             QApplication.processEvents()
 
-        finish_processing(self, progress_dialog)
+        finish_processing(self, progress_dialog, failures)
 
     except Exception as e:
         _reset_batch_processing_state(self)
