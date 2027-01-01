@@ -92,6 +92,97 @@ class TestLabelConverterPoseExport(unittest.TestCase):
         self.converter.custom_to_yolo(label_file, output_file, "pose")
         return label_file, output_file
 
+    def test_bad_group_id_types_preserve_existing_output(self) -> None:
+        """Verify fractional, boolean and infinite group IDs are rejected."""
+        for bad_gid in (1.5, True, float("inf")):
+            with self.subTest(group_id=bad_gid):
+                label_file = os.path.join(
+                    self.temp_dir.name, "bad_gid.json"
+                )
+                output_file = os.path.join(
+                    self.temp_dir.name, "bad_gid.txt"
+                )
+                with open(label_file, "w", encoding="utf-8") as f:
+                    json.dump(
+                        {
+                            "imagePath": "image.jpg",
+                            "imageWidth": 100,
+                            "imageHeight": 50,
+                            "shapes": [
+                                {
+                                    "label": "person",
+                                    "shape_type": "rectangle",
+                                    "points": [
+                                        [0, 0],
+                                        [50, 0],
+                                        [50, 40],
+                                        [0, 40],
+                                    ],
+                                    "group_id": bad_gid,
+                                }
+                            ],
+                        },
+                        f,
+                    )
+                with open(output_file, "w", encoding="utf-8") as f:
+                    f.write("sentinel")
+
+                with self.assertRaisesRegex(
+                    PoseGroupError, "Group IDs must be integers"
+                ):
+                    self.converter.custom_to_yolo(
+                        label_file, output_file, "pose"
+                    )
+                with open(output_file, encoding="utf-8") as f:
+                    self.assertEqual(f.read(), "sentinel")
+
+    def test_pose_validation_failure_preserves_existing_output_file(
+        self,
+    ) -> None:
+        """Verify failed pose validation preserves or avoids output files."""
+        label_file = os.path.join(self.temp_dir.name, "partial.json")
+        output_file = os.path.join(self.temp_dir.name, "partial.txt")
+        shapes = [
+            {
+                "label": "person",
+                "shape_type": "rectangle",
+                "points": [[0, 0], [50, 0], [50, 40], [0, 40]],
+                "group_id": 1,
+            },
+            {
+                "label": "nose",
+                "shape_type": "point",
+                "points": [[10, 20]],
+                "group_id": 2,
+            },
+        ]
+        with open(label_file, "w", encoding="utf-8") as f:
+            json.dump(
+                {
+                    "imagePath": "image.jpg",
+                    "imageWidth": 100,
+                    "imageHeight": 50,
+                    "shapes": shapes,
+                },
+                f,
+            )
+        with open(output_file, "w", encoding="utf-8") as f:
+            f.write("sentinel")
+
+        with self.assertRaisesRegex(
+            PoseGroupError, "Missing rectangle/box_label"
+        ):
+            self.converter.custom_to_yolo(label_file, output_file, "pose")
+        with open(output_file, encoding="utf-8") as f:
+            self.assertEqual(f.read(), "sentinel")
+
+        os.remove(output_file)
+        with self.assertRaisesRegex(
+            PoseGroupError, "Missing rectangle/box_label"
+        ):
+            self.converter.custom_to_yolo(label_file, output_file, "pose")
+        self.assertFalse(os.path.exists(output_file))
+
     def test_missing_rectangle_reports_group_and_label_file(self):
         shapes = [
             {
