@@ -8033,20 +8033,34 @@ class LabelingWidget(LabelDialog):
                 and relation.get("object_id") in shape_ids
             ]
             if incoming_relations is not None:
-                relations.extend(
-                    relation
-                    for relation in incoming_relations
-                    if relation.get("subject_id") in shape_ids
-                    and relation.get("object_id") in shape_ids
-                )
-            if (
-                relations != self.canvas.relations
-                or incoming_relations is not None
-            ):
+                seen_triples = {
+                    (
+                        existing.get("subject_id"),
+                        existing.get("object_id"),
+                        existing.get("label"),
+                    )
+                    for existing in relations
+                }
+                for relation in incoming_relations:
+                    triple = (
+                        relation.get("subject_id"),
+                        relation.get("object_id"),
+                        relation.get("label"),
+                    )
+                    if (
+                        triple[0] in shape_ids
+                        and triple[1] in shape_ids
+                        and triple not in seen_triples
+                    ):
+                        relations.append(relation)
+                        seen_triples.add(triple)
+            relations_changed = relations != self.canvas.relations
+            if relations_changed or incoming_relations is not None:
                 self.canvas.relations = relations
                 self.other_data["relations"] = relations
-                annotations_changed = True
                 self.canvas.update()
+            if relations_changed:
+                annotations_changed = True
 
         # Set image description
         if auto_labeling_result.description:
