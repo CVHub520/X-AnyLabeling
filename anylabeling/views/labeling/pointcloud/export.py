@@ -478,7 +478,7 @@ def export_dataset(
                             )
                 if progress is not None:
                     progress(index + 1, len(entries))
-        with temporary.open("rb") as stream:
+        with temporary.open("r+b") as stream:
             os.fsync(stream.fileno())
         check_cancelled()
         os.replace(temporary, path)
