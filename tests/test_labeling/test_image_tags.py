@@ -151,6 +151,108 @@ class ImageTagsLabelingWidgetTest(unittest.TestCase):
         self.assertTrue(widget.other_data["checked"])
         widget._sync_annotation_checked_state.assert_not_called()
 
+    def _widget_with_relation(self) -> tuple[SimpleNamespace, dict]:
+        """Create a test widget with two shapes and one existing relation."""
+        widget = self.make_widget()
+        widget.canvas.shapes = [
+            SimpleNamespace(
+                locked=False, label="person", other_data={"shape_id": "a"}
+            ),
+            SimpleNamespace(
+                locked=False, label="horse", other_data={"shape_id": "b"}
+            ),
+        ]
+        widget.canvas.update = mock.Mock()
+        relation = {
+            "subject_id": "a",
+            "object_id": "b",
+            "label": "riding",
+            "score": 0.9,
+        }
+        widget.canvas.relations = [relation]
+        widget.other_data["relations"] = [relation]
+        return widget, relation
+
+    def test_empty_auto_relations_preserve_checked(self) -> None:
+        """Verify empty incoming relations do not clear a checked image."""
+        widget, relation = self._widget_with_relation()
+
+        LabelingWidget.new_shapes_from_auto_labeling(
+            widget, AutoLabelingResult([], replace=False, relations=[])
+        )
+
+        self.assertEqual(widget.canvas.relations, [relation])
+        self.assertTrue(widget.other_data["checked"])
+        widget._sync_annotation_checked_state.assert_not_called()
+
+    def test_duplicate_auto_relations_not_appended_or_recheck(self) -> None:
+        """Verify duplicate relations are not appended or marked dirty."""
+        widget, relation = self._widget_with_relation()
+        same_triple = dict(relation, score=0.4)
+        other_new = {
+            "subject_id": "b",
+            "object_id": "a",
+            "label": "beside",
+            "score": 0.6,
+        }
+
+        LabelingWidget.new_shapes_from_auto_labeling(
+            widget,
+            AutoLabelingResult(
+                [],
+                replace=False,
+                relations=[
+                    dict(same_triple),
+                    same_triple,
+                    dict(other_new),
+                    dict(other_new),
+                ],
+            ),
+        )
+
+        self.assertEqual(
+            widget.canvas.relations, [relation, other_new]
+        )
+        self.assertFalse(widget.other_data["checked"])
+        widget._sync_annotation_checked_state.assert_called_once_with()
+
+    def test_same_triple_different_score_preserves_checked(self) -> None:
+        """Verify score-only differences do not duplicate or reset checked."""
+        widget, relation = self._widget_with_relation()
+
+        LabelingWidget.new_shapes_from_auto_labeling(
+            widget,
+            AutoLabelingResult(
+                [], replace=False, relations=[dict(relation, score=None)]
+            ),
+        )
+
+        self.assertEqual(widget.canvas.relations, [relation])
+        self.assertTrue(widget.other_data["checked"])
+        widget._sync_annotation_checked_state.assert_not_called()
+
+    def test_new_auto_relations_append_and_reset_checked(self) -> None:
+        """Verify new relations are appended and reset checked."""
+        widget, relation = self._widget_with_relation()
+        new_relation = {
+            "subject_id": "b",
+            "object_id": "a",
+            "label": "beside",
+        }
+
+        LabelingWidget.new_shapes_from_auto_labeling(
+            widget,
+            AutoLabelingResult(
+                [], replace=False, relations=[new_relation]
+            ),
+        )
+
+        self.assertEqual(
+            widget.canvas.relations, [relation, new_relation]
+        )
+        self.assertFalse(widget.other_data["checked"])
+        widget._sync_annotation_checked_state.assert_called_once_with()
+
     def test_auto_shapes_reset_checked_before_saving(self):
         for replace in (False, True):
             with self.subTest(replace=replace):
