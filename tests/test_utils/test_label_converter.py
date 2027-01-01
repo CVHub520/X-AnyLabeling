@@ -678,6 +678,31 @@ class TestLabelConverterCocoRleImport(unittest.TestCase):
             )
         np.testing.assert_array_equal(mask, restored)
 
+    def test_self_touching_rle_keeps_pixels_after_export(self) -> None:
+        """Verify self-touching RLE polygons keep their repeated pinch points."""
+        mask = np.zeros((10, 10), dtype=np.uint8)
+        mask[:6, :6] = np.array(
+            [
+                [0, 0, 0, 0, 0, 0],
+                [1, 1, 0, 0, 0, 0],
+                [1, 0, 1, 0, 0, 0],
+                [0, 0, 0, 1, 1, 0],
+                [0, 0, 0, 1, 0, 1],
+                [0, 0, 0, 0, 0, 0],
+            ],
+            dtype=np.uint8,
+        )
+
+        shapes = self._import(_uncompressed_rle(mask))
+
+        self.assertTrue(shapes)
+        restored = np.zeros_like(mask)
+        for shape in shapes:
+            cv2.fillPoly(
+                restored, [np.array(shape["points"], dtype=np.int32)], 1
+            )
+        np.testing.assert_array_equal(restored, mask)
+
     def test_invalid_rle_fails_before_writing(self):
         for segmentation in (
             {"size": [10, 10], "counts": [22, 4, 6, 4, 6, 4, 6, 4, 36]},
