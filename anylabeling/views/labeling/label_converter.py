@@ -1,3 +1,5 @@
+import contextlib
+import io
 import os
 import os.path as osp
 import cv2
@@ -1346,7 +1348,13 @@ class LabelConverter:
         image_size = np.array([[image_width, image_height]])
         if mode == "pose":
             pose_data = {}
-        with open(output_file, "w", encoding="utf-8") as f:
+        pose_buffer = io.StringIO() if mode == "pose" else None
+        write_ctx = (
+            contextlib.nullcontext(pose_buffer)
+            if pose_buffer is not None
+            else open(output_file, "w", encoding="utf-8")
+        )
+        with write_ctx as f:
             for shape in data["shapes"]:
                 shape_type = shape["shape_type"]
                 if mode == "hbb" and shape_type == "rectangle":
@@ -1448,11 +1456,17 @@ class LabelConverter:
                     points = self.clamp_points(
                         shape["points"], image_width, image_height
                     )
+                    raw_group_id = shape["group_id"]
                     try:
-                        group_id = int(shape["group_id"])
-                    except (TypeError, ValueError) as e:
+                        if isinstance(raw_group_id, bool) or (
+                            isinstance(raw_group_id, float)
+                            and not raw_group_id.is_integer()
+                        ):
+                            raise ValueError("non-integer group_id")
+                        group_id = int(raw_group_id)
+                    except (TypeError, ValueError, OverflowError) as e:
                         raise PoseGroupError(
-                            f"Invalid group_id {shape['group_id']!r} for pose "
+                            f"Invalid group_id {raw_group_id!r} for pose "
                             f"annotation in {input_file}. Group IDs must be "
                             f"integers."
                         ) from e
@@ -1541,6 +1555,9 @@ class LabelConverter:
                         else:
                             label += " 0 0"
                     f.write(f"{label}\n")
+        if pose_buffer is not None:
+            with open(output_file, "w", encoding="utf-8") as out_f:
+                out_f.write(pose_buffer.getvalue())
         return is_empty_file
 
     def custom_to_voc(
