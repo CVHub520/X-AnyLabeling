@@ -900,10 +900,11 @@ class LabelConverter:
                 segmentation_data = dic_info["segmentation"]
                 segmentations_list = []
 
-                if (
+                is_rle_segmentation = (
                     isinstance(segmentation_data, dict)
                     and "counts" in segmentation_data
-                ):
+                )
+                if is_rle_segmentation:
                     try:
                         image = total_info[image_id]
                         if segmentation_data.get("size") != [
@@ -940,13 +941,21 @@ class LabelConverter:
                     group_id = image_info[image_id]
 
                 for segmentation in segmentations_list:
-                    points = []
-                    seen_points = set()
-                    for i in range(0, len(segmentation), 2):
-                        point = (segmentation[i], segmentation[i + 1])
-                        if point not in seen_points:
-                            points.append([point[0], point[1]])
-                            seen_points.add(point)
+                    if is_rle_segmentation:
+                        # Self-touching RLE contours repeat vertices to close
+                        # pinched regions; dropping them alters the mask.
+                        points = [
+                            [segmentation[i], segmentation[i + 1]]
+                            for i in range(0, len(segmentation), 2)
+                        ]
+                    else:
+                        points = []
+                        seen_points = set()
+                        for i in range(0, len(segmentation), 2):
+                            point = (segmentation[i], segmentation[i + 1])
+                            if point not in seen_points:
+                                points.append([point[0], point[1]])
+                                seen_points.add(point)
 
                     if not points:
                         continue
