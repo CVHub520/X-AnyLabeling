@@ -812,6 +812,8 @@ class TestLabelConverterDotaImport(unittest.TestCase):
     def test_malformed_object_does_not_write_partial_output(self):
         for line in (
             "10 12 30",
+            "10 12 30 12 30 22 10 22",
+            "10 12 30 12 30 22 10 22 0",
             "bad 12 30 12 30 22 10 22 plane 0",
             "10 12 30 12 30 22 10 22 plane invalid",
         ):

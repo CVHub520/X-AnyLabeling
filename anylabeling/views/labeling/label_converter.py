@@ -1042,6 +1042,12 @@ class LabelConverter:
             line = line.split()
             if not line or line[0].startswith(("imagesource:", "gsd:")):
                 continue
+            if len(line) < 10:
+                raise ValueError(
+                    f"Malformed DOTA annotation line in {input_file}: "
+                    f"expected at least 10 fields (8 coordinates, label, "
+                    f"difficult), got {len(line)}."
+                )
             x0, y0, x1, y1, x2, y2, x3, y3 = [float(i) for i in line[:8]]
             difficult = line[-1]
             points = [[x0, y0], [x1, y1], [x2, y2], [x3, y3]]
