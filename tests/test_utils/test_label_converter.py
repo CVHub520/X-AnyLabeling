@@ -827,3 +827,56 @@ class TestLabelConverterDotaImport(unittest.TestCase):
                         os.path.join(self.temp_dir.name, "image.json")
                     )
                 )
+
+
+class TestLabelConverterMotExport(unittest.TestCase):
+    def setUp(self):
+        self.temp_dir = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temp_dir.cleanup)
+        self.labels = os.path.join(self.temp_dir.name, "labels")
+        self.output = os.path.join(self.temp_dir.name, "output")
+        os.makedirs(self.labels)
+        os.makedirs(self.output)
+        self.converter = LabelConverter()
+        self.converter.classes = ["person"]
+
+    def _write_label_file(self, shape_type):
+        points = [[10, 20], [40, 20], [40, 60], [10, 60]]
+        data = {
+            "imagePath": "000001.jpg",
+            "imageWidth": 200,
+            "imageHeight": 100,
+            "shapes": [
+                {
+                    "label": "person",
+                    "shape_type": shape_type,
+                    "points": points,
+                    "group_id": group_id,
+                }
+                for group_id in (0, 3, None)
+            ],
+        }
+        label_file = os.path.join(self.labels, "000001.json")
+        with open(label_file, "w", encoding="utf-8") as handle:
+            json.dump(data, handle)
+
+    def _read_track_ids(self, file_name, separator):
+        gt_file = os.path.join(self.output, file_name)
+        with open(gt_file, encoding="utf-8") as handle:
+            return [int(line.split(separator)[1]) for line in handle]
+
+    def test_mot_keeps_track_id_zero(self):
+        self._write_label_file("rectangle")
+
+        self.converter.custom_to_mot(self.labels, self.output)
+
+        self.assertEqual(self._read_track_ids("gt.txt", ","), [0, 3, -1])
+
+    def test_mots_keeps_track_id_zero(self):
+        self._write_label_file("polygon")
+
+        self.converter.custom_to_mots(self.labels, self.output)
+
+        self.assertEqual(
+            self._read_track_ids("custom_gt.txt", " "), [0, 3, -1]
+        )

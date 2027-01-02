@@ -2092,7 +2092,8 @@ class LabelConverter:
                 if shape["label"] not in self.classes:
                     continue
                 class_id = int(self.classes.index(shape["label"]))
-                track_id = int(shape["group_id"]) if shape["group_id"] else -1
+                group_id = shape["group_id"]
+                track_id = int(group_id) if group_id is not None else -1
                 points = self.clamp_points(
                     shape["points"], im_widht, im_height
                 )
@@ -2194,7 +2195,8 @@ class LabelConverter:
                 if shape["label"] not in self.classes:
                     continue
                 class_id = int(self.classes.index(shape["label"]))
-                track_id = int(shape["group_id"]) if shape["group_id"] else -1
+                group_id = shape["group_id"]
+                track_id = int(group_id) if group_id is not None else -1
                 points = self.clamp_points(
                     shape["points"], im_widht, im_height
                 )
